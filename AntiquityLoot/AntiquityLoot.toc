@@ -1,0 +1,49 @@
+## Interface: 16001
+## Title: AntiquityLoot
+## IconTexture: Interface\AddOns\AntiquityLoot\Assets\Icon
+## Notes: Built by Wit, forked off RqLoot — parallel roll panels, ranked-list auto-assign, and tied /roll tracking.
+## Author: Wit
+## Version: 1.0.0
+## Category: Loot
+## Category-enUS: Loot
+## Category-deDE: Beute
+## Category-esES: Botín
+## Category-esMX: Botín
+## Category-frFR: Butin
+## Category-itIT: Bottino
+## Category-koKR: 전리품
+## Category-ptBR: Saque
+## Category-ruRU: Добыча
+## Category-zhCN: 战利品
+## Category-zhTW: 戰利品
+## SavedVariables: AntiquityLootPrefs, AntiquityLootAccountDB
+## SavedVariablesPerCharacter: AntiquityLootCharDB, AntiquityLootDebugLogDB
+## OptionalDeps: AntiquityLoot_History
+
+embeds.xml
+Core\RqLoot.lua
+Core\Diagnostics.lua
+Core\Protocol.lua
+Core\Identity.lua
+Core\SessionRegistry.lua
+Core\Sync.lua
+Core\Recovery.lua
+Core\Capabilities.lua
+Core\Log.lua
+Core\History.lua
+Core\MessageQueue.lua
+Core\ItemRow.lua
+Core\SearchField.lua
+Core\Theme.lua
+Core\GUI.lua
+Core\Item.lua
+Core\Session.lua
+Core\Client.lua
+Core\Broker.lua
+Core\Master.lua
+Core\TradeTimers.lua
+Core\TradeQueue.lua
+Core\LootRoll.lua
+Core\Filter.lua
+Core\Options.lua
+Core\RollPanel.lua
