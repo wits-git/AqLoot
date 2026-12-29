@@ -4,7 +4,6 @@
 ## Notes: Built by Wit, forked off RqLoot — parallel roll panels, ranked-list auto-assign, and tied /roll tracking.
 ## Author: Wit
 ## Version: 1.0.0
-## X-Curse-Project-ID: 1911142
 ## Category: Loot
 ## Category-enUS: Loot
 ## Category-deDE: Beute
@@ -47,4 +46,5 @@ Core\TradeQueue.lua
 Core\LootRoll.lua
 Core\Filter.lua
 Core\Options.lua
+Core\AutoML.lua
 Core\RollPanel.lua

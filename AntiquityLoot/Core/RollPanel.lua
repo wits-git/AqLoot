@@ -1314,8 +1314,27 @@ function RollPanel:CreateWindow()
   closeBtn:SetPoint("RIGHT", -6, 0)
   closeBtn:SetScript("OnClick", function() f:Hide() end)
 
+  local autoMlPill = T:CreateTogglePill(hdr, "Auto-ML", RqLoot.AutoML and RqLoot.AutoML:IsEnabled() or false, function(checked)
+    if RqLoot.AutoML and RqLoot.AutoML.SetEnabled then
+      RqLoot.AutoML:SetEnabled(checked)
+    else
+      RqLoot:SetPref("AutoML", checked)
+    end
+  end)
+  autoMlPill:SetWidth(74)
+  autoMlPill:SetPoint("RIGHT", closeBtn, "LEFT", -8, 0)
+  autoMlPill:SetTooltipHandlers(function(button)
+    local status = RqLoot.AutoML and RqLoot.AutoML:GetStatusText() or "Off"
+    GameTooltip:SetOwner(button, "ANCHOR_BOTTOM")
+    GameTooltip:SetText("Auto-ML to Self: " .. status, 1, 0.82, 0)
+    GameTooltip:AddLine("When you are the Master Looter, automatically Master Loot eligible boss drops to yourself on loot open.", 1, 1, 1, true)
+    GameTooltip:AddLine("Configure quality threshold and skips under /aql opt -> Loot Master.", 0.8, 0.9, 1, true)
+    GameTooltip:Show()
+  end, function() GameTooltip:Hide() end)
+  f.autoMlPill = autoMlPill
+
   local countBadge = T:CreateFontString(hdr, 11, T.COLORS.textMuted, "", "RIGHT")
-  countBadge:SetPoint("RIGHT", closeBtn, "LEFT", -10, 0)
+  countBadge:SetPoint("RIGHT", autoMlPill, "LEFT", -12, 0)
   countBadge:SetText("0 items")
   f.countBadge = countBadge
 

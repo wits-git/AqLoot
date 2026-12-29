@@ -174,8 +174,72 @@ function RqLoot:RegisterOptionsTable()
           -- No "I have Officer Chat permission" checkbox here -- Master:
           -- CanUseOfficerChat auto-detects via IsTrustedOfficer's guild-rank
           -- read instead of a manual pref nobody remembered to set.
-          lootRollPolicy = {
+          autoMLGroup = {
             order = 7,
+            type = "group",
+            name = "Auto-ML to Self",
+            inline = true,
+            args = {
+              autoML = {
+                order = 1,
+                name = "Enable Auto-ML to self",
+                desc = "When you are the Master Looter and open a loot window, automatically Master Loot matching items to yourself. Leave off if running another loot addon like Gargul.",
+                type = "toggle",
+                width = "full",
+                set = function(_, val)
+                  if self.AutoML and self.AutoML.SetEnabled then
+                    self.AutoML:SetEnabled(val)
+                  else
+                    self:SetPref("AutoML", val)
+                  end
+                end,
+                get = function() return self:GetPref("AutoML", false) end,
+              },
+              autoMLQuality = {
+                order = 2,
+                name = "Minimum quality",
+                desc = "Only auto-ML items at or above this quality.",
+                type = "select",
+                values = AUTO_ADD_QUALITY_VALUES,
+                width = 1.3,
+                disabled = function() return not self:GetPref("AutoML", false) end,
+                set = function(_, val) self:SetPref("AutoMLQuality", val) end,
+                get = function() return self:GetPref("AutoMLQuality", 4) end,
+              },
+              autoMLSkipQuest = {
+                order = 3,
+                name = "Skip quest items",
+                desc = "Do not auto-ML quest items.",
+                type = "toggle",
+                width = 1.0,
+                disabled = function() return not self:GetPref("AutoML", false) end,
+                set = function(_, val) self:SetPref("AutoMLSkipQuest", val) end,
+                get = function() return self:GetPref("AutoMLSkipQuest", true) end,
+              },
+              autoMLSkipBoE = {
+                order = 4,
+                name = "Skip BoE items",
+                desc = "Leave Bind-on-Equip items on the corpse instead of auto-ML'ing them to yourself.",
+                type = "toggle",
+                width = 1.0,
+                disabled = function() return not self:GetPref("AutoML", false) end,
+                set = function(_, val) self:SetPref("AutoMLSkipBoE", val) end,
+                get = function() return self:GetPref("AutoMLSkipBoE", false) end,
+              },
+              autoMLAnnounce = {
+                order = 5,
+                name = "Chat confirmation",
+                desc = "Print a local chat line each time an item is auto-ML'd to you.",
+                type = "toggle",
+                width = 1.2,
+                disabled = function() return not self:GetPref("AutoML", false) end,
+                set = function(_, val) self:SetPref("AutoMLAnnounce", val) end,
+                get = function() return self:GetPref("AutoMLAnnounce", true) end,
+              },
+            },
+          },
+          lootRollPolicy = {
+            order = 8,
             type = "group",
             name = "Raid Loot Roll Policy",
             inline = true,
