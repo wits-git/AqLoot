@@ -166,9 +166,9 @@ function GUI:CreateIconBordered(parent, name, texture, size, withLabel)
   if withLabel then
     local label = button:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     label:SetPoint("TOP", button, "BOTTOM", 0, -2)
-    label:SetWidth(size + 14)
+    label:SetWidth(size + 32)
     label:SetJustifyH("CENTER")
-    label:SetWordWrap(true)
+    label:SetWordWrap(false)
     button.label = label
 
     function button:SetLabelText(text)

@@ -5665,6 +5665,9 @@ function Master:OnClearButtonClicked()
     if endedSessionId then
       RqLoot.client:OnProtocolSessionEnd(endedSessionId)
     end
+    if RqLoot.tradeQueue and RqLoot.tradeQueue.ClearAllPending then
+      RqLoot.tradeQueue:ClearAllPending()
+    end
     RqLoot.client:BindOwnedSession(self.ownSession)
     self:OnSessionChanged(self.session)
     if RqLoot.rollPanel then

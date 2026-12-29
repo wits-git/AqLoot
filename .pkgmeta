@@ -2,7 +2,6 @@ package-as: AntiquityLoot
 
 move-folders:
   AntiquityLoot/AntiquityLoot: AntiquityLoot
-  AntiquityLoot/AntiquityLoot_History: AntiquityLoot_History
 
 ignore:
   - .github

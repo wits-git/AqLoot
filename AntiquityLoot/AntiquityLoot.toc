@@ -17,9 +17,8 @@
 ## Category-ruRU: Добыча
 ## Category-zhCN: 战利品
 ## Category-zhTW: 戰利品
-## SavedVariables: AntiquityLootPrefs, AntiquityLootAccountDB
+## SavedVariables: AntiquityLootPrefs, AntiquityLootAccountDB, AntiquityLootHistoryDB
 ## SavedVariablesPerCharacter: AntiquityLootCharDB, AntiquityLootDebugLogDB
-## OptionalDeps: AntiquityLoot_History
 
 embeds.xml
 Core\RqLoot.lua
@@ -31,6 +30,7 @@ Core\Sync.lua
 Core\Recovery.lua
 Core\Capabilities.lua
 Core\Log.lua
+Core\HistoryStore.lua
 Core\History.lua
 Core\MessageQueue.lua
 Core\ItemRow.lua

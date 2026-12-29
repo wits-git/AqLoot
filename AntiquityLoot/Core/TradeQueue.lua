@@ -177,7 +177,7 @@ function TradeQueue:OnEnteringWorld()
     self.bagsReady = true
     self:Reconcile()
     -- Re-open the list after reload/zone if the user had it open and items remain.
-    if self:GetCount() > 0 and not self.userHidden then
+    if RqLoot:CanAccessLootMaster() and self:GetCount() > 0 and not self.userHidden then
       self:Show(false)
     end
   end)
@@ -386,9 +386,11 @@ function TradeQueue:OnItemAssigned(session, item, winner, reason, holder)
     ambiguousDuplicate = ambiguousDuplicate,
   }
 
-  self:SetUserHidden(false)
   self:Reconcile()
-  self:Show()
+  if RqLoot:CanAccessLootMaster() then
+    self:SetUserHidden(false)
+    self:Show()
+  end
 end
 
 -- Re-open: same "clear any existing entry for this session+item" step
@@ -1130,6 +1132,12 @@ function TradeQueue:Refresh()
 end
 
 function TradeQueue:Show(force)
+  if not RqLoot:CanAccessLootMaster() then
+    if force then
+      RqLoot:Info("Only the Loot Master, Raid Leader, or Assistants can open the Trade Queue.")
+    end
+    return
+  end
   if not self.frame then self:CreateWindow() end
   self.forceShown = force and true or false
   self:SetUserHidden(false)
@@ -1157,5 +1165,28 @@ function TradeQueue:Toggle()
     self:Hide(true)
   else
     self:Show(true)
+  end
+end
+
+function TradeQueue:ClearAllPending()
+  if type(self.db) == "table" then
+    for k in pairs(self.db) do
+      self.db[k] = nil
+    end
+  end
+  if type(AntiquityLootCharDB) == "table" and type(AntiquityLootCharDB.tradeQueue) == "table" then
+    for k in pairs(AntiquityLootCharDB.tradeQueue) do
+      AntiquityLootCharDB.tradeQueue[k] = nil
+    end
+  end
+  if type(self.pendingAutoFill) == "table" then
+    for k in pairs(self.pendingAutoFill) do
+      self.pendingAutoFill[k] = nil
+    end
+  end
+  self:Hide(false)
+  self:Refresh()
+  if RqLoot.rollPanel and RqLoot.rollPanel.ScheduleRefresh then
+    RqLoot.rollPanel:ScheduleRefresh()
   end
 end

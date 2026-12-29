@@ -27,7 +27,7 @@ local TIER_BUTTON_COUNT = 3
 -- the previous 36/58 combination left ~0px slack, which spilled the label
 -- text past the row's black background in practice.
 local TIER_BUTTON_SIZE = 42
-local TIER_BUTTON_GAP = 6
+local TIER_BUTTON_GAP = 24
 local ROW_HEIGHT = 68
 
 -- Everything in the row is fixed-size now -- only POSITION tracks the
@@ -42,9 +42,9 @@ local DELETE_BUTTON_WIDTH = 28
 -- distance below their own icon's bottom edge, so mismatched icon heights
 -- meant mismatched label rows even with all icons sharing one center.
 local PASS_BUTTON_WIDTH = TIER_BUTTON_SIZE
-local PASS_NOTE_GAP = 4
+local PASS_NOTE_GAP = 10
 local NOTE_BUTTON_WIDTH = TIER_BUTTON_SIZE
-local NOTE_TIER_GAP = 14
+local NOTE_TIER_GAP = 22
 local NO_ACTIONS_GAP = 4
 
 -- Icon/name/assigned bumped ~25%, matching the tier buttons' 28->36 bump.

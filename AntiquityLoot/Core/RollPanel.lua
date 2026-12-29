@@ -10,7 +10,7 @@ local math, string, table = math, string, table
 
 -- WoW APIs
 local CreateFrame, C_Timer, GameTooltip, GetServerTime = CreateFrame, C_Timer, GameTooltip, GetServerTime
-local IsInRaid, IsInGroup, SendChatMessage, RandomRoll = IsInRaid, IsInGroup, SendChatMessage, RandomRoll
+local IsInRaid, IsInGroup, SendChatMessage = IsInRaid, IsInGroup, SendChatMessage
 local RAID_CLASS_COLORS, ITEM_QUALITY_COLORS = RAID_CLASS_COLORS, ITEM_QUALITY_COLORS
 local MAX_CHAT_MESSAGE_LENGTH = 255
 
@@ -204,16 +204,12 @@ function RollPanel:Create()
     showAssigned = false,
     selectedWinners = {}, -- itemId -> playerName (manual override in tied/unlisted rows)
     tieRolls = {},        -- itemId -> { [normalizedPlayer] = { name=..., roll=... } }
+    activePublicRoll = nil, -- current serialized Blizzard /roll (1-100) round
+    publicRollSeq = 0,
     refreshPending = false,
     rowPool = {},
   }, RollPanel)
 
-  -- Receive explicit tied-roll submissions broadcast via addon comms.
-  if RqLoot.Protocol and RqLoot.Protocol.COMMAND and RqLoot.Protocol.COMMAND.LIST_ROLL_SUBMIT then
-    RqLoot:AddCommandHandler(RqLoot.Protocol.COMMAND.LIST_ROLL_SUBMIT, function(sender, envelope)
-      module:OnProtocolRollSubmit(sender, envelope)
-    end)
-  end
   if RqLoot.Protocol and RqLoot.Protocol.COMMAND and RqLoot.Protocol.COMMAND.LIST_STATUS_SYNC then
     RqLoot:AddCommandHandler(RqLoot.Protocol.COMMAND.LIST_STATUS_SYNC, function(sender, envelope)
       module:OnProtocolListStatusSync(sender, envelope)
@@ -367,24 +363,14 @@ function RollPanel:ClassifyItem(session, item)
       if #topGroup == 1 then
         return "unique", { winnerEntry = topGroup[1], allEntries = active }
       else
-        -- Attach or automatically generate a locked 1-100 roll for every tied player
+        -- Attach any verified public /roll (1-100) captured for each tied player (no hidden random rolls).
         self.tieRolls[item.itemId] = self.tieRolls[item.itemId] or {}
         local itemRolls = self.tieRolls[item.itemId]
         for _, entry in ipairs(topGroup) do
           local key = entry.key or NormalizeKey(entry.player)
           local rec = key and itemRolls[key]
           local sessRoll = session.GetBidderRoll and session:GetBidderRoll(item, entry.player) or nil
-          local resolved = (rec and rec.roll) or sessRoll
-          if not resolved then
-            resolved = math.random(1, 100)
-            if key then
-              itemRolls[key] = { name = entry.player, roll = resolved }
-            end
-            if session.SetBidderRoll then
-              session:SetBidderRoll(item, entry.player, resolved, false)
-            end
-          end
-          entry.roll = resolved
+          entry.roll = (rec and rec.roll) or sessRoll or nil
         end
         table.sort(topGroup, function(a, b)
           local ra, rb = a.roll or -1, b.roll or -1
@@ -536,17 +522,234 @@ function RollPanel:OnProtocolListStatusSync(sender, envelope)
   end
 end
 
-function RollPanel:OnProtocolRollSubmit(sender, envelope)
-  local session = self:GetSession()
-  if not session then return end
-  if envelope and envelope.sessionId and envelope.sessionId ~= session.sessionId then return end
-  local itemId = envelope and envelope.itemId
-  local payload = envelope and envelope.payload
-  if not itemId or type(payload) ~= "table" then return end
-  local who = RqLoot.Identity:GetFullName(sender) or sender
-  if payload.roll then
-    self:RecordTieRoll(itemId, who, payload.roll)
+function RollPanel:GetActiveRollProgress(itemId)
+  local active = self.activePublicRoll
+  if not active or active.itemId ~= itemId then return nil end
+  local rolled, total = 0, #active.eligibleOrder
+  for _, key in ipairs(active.eligibleOrder) do
+    if active.eligible[key] and active.eligible[key].roll then
+      rolled = rolled + 1
+    end
   end
+  return rolled, total
+end
+
+function RollPanel:FinishActivePublicRoll()
+  local active = self.activePublicRoll
+  if not active then return end
+  self.activePublicRoll = nil
+
+  local entries = {}
+  for _, key in ipairs(active.eligibleOrder) do
+    local rec = active.eligible[key]
+    if rec then
+      entries[#entries + 1] = { key = key, player = rec.name, roll = rec.roll or 0 }
+    end
+  end
+  table.sort(entries, function(a, b)
+    if a.roll ~= b.roll then return a.roll > b.roll end
+    return a.player < b.player
+  end)
+  if #entries == 0 then
+    self:ScheduleRefresh()
+    return
+  end
+
+  local topRoll = entries[1].roll
+  local winners = {}
+  for _, e in ipairs(entries) do
+    if e.roll == topRoll then winners[#winners + 1] = e end
+  end
+
+  local itemLink = active.itemLink or ("Item #" .. tostring(active.itemId))
+  if #winners == 1 then
+    local w = winners[1]
+    self.selectedWinners[active.itemId] = w.player
+    local others = {}
+    for i = 2, #entries do
+      others[#others + 1] = string.format("%s %d", DisplayName(entries[i].player), entries[i].roll)
+    end
+    local otherText = #others > 0 and (" (" .. table.concat(others, ", ") .. ")") or ""
+    if active.mode == "list_tie" then
+      SendRaidChat(string.format("%s won the tied list roll for %s with a roll of %d%s",
+        DisplayName(w.player), itemLink, w.roll, otherText))
+    else
+      SendRaidChat(string.format("%s won the roll for %s with a roll of %d%s",
+        DisplayName(w.player), itemLink, w.roll, otherText))
+    end
+  else
+    local names = {}
+    for _, w in ipairs(winners) do
+      names[#names + 1] = DisplayName(w.player)
+    end
+    if active.mode == "list_tie" then
+      SendRaidChat(string.format("Tie on tied list item %s at %d: %s — click Reroll Tie to roll again",
+        itemLink, topRoll, table.concat(names, ", ")))
+    else
+      SendRaidChat(string.format("Tie on %s at %d: %s — click Reroll Tie to roll again",
+        itemLink, topRoll, table.concat(names, ", ")))
+    end
+  end
+
+  self:ScheduleRefresh()
+end
+
+function RollPanel:StartPublicRoll(item, mode, targets, label)
+  local session = self:GetSession()
+  if not session or not item or not targets or #targets == 0 then return end
+
+  if self.activePublicRoll and self.activePublicRoll.itemId ~= item.itemId then
+    RqLoot:Info("Another public roll is currently active — wait for it to finish or cancel it first.")
+    return
+  end
+
+  local itemLink = item.link or item.name or ("Item #" .. tostring(item.itemId))
+  if #targets == 1 then
+    local only = targets[1]
+    self.selectedWinners[item.itemId] = only.player
+    RqLoot:Info("Only " .. DisplayName(only.player) .. " is eligible for " .. itemLink .. " — ready to Award & Announce.")
+    self:Refresh()
+    return
+  end
+
+  -- Clear prior stored rolls for just these rolling targets so the new public /roll is clean.
+  if mode == "list_tie" then
+    self.tieRolls[item.itemId] = self.tieRolls[item.itemId] or {}
+  end
+  if session.bidderRolls and session.bidderRolls[item.itemId] then
+    for _, t in ipairs(targets) do
+      local key = t.key or NormalizeKey(t.player)
+      if mode == "list_tie" and key then
+        self.tieRolls[item.itemId][key] = nil
+      end
+      session.bidderRolls[item.itemId][t.player] = nil
+    end
+  end
+  self.selectedWinners[item.itemId] = nil
+
+  self.publicRollSeq = (self.publicRollSeq or 0) + 1
+  local token = string.format("%s:%d:%d:%d", tostring(session.sessionId or "s"), item.itemId, self.publicRollSeq, GetServerTime and GetServerTime() or 0)
+
+  local eligible = {}
+  local eligibleOrder = {}
+  local eligibleKeys = {}
+  local eligibleGuids = {}
+  local displayNames = {}
+  local myFull = (RqLoot.Identity and RqLoot.Identity.GetLocalFullName and RqLoot.Identity:GetLocalFullName()) or ""
+  local myFullKey = NormalizeKey(myFull) or ""
+  local myName = (UnitName("player") or ""):match("^([^%-]+)") or ""
+  local myKey = myFullKey ~= "" and myFullKey or myName:lower()
+  local myGuid = UnitGUID and UnitGUID("player") or nil
+  local selfIsEligible = false
+
+  for _, t in ipairs(targets) do
+    local key = t.key or NormalizeKey(t.player)
+    if key and not eligible[key] then
+      eligible[key] = { name = t.player, roll = nil }
+      eligibleOrder[#eligibleOrder + 1] = key
+      eligibleKeys[#eligibleKeys + 1] = key
+      local g = RqLoot.Identity and RqLoot.Identity.GetGuid and RqLoot.Identity:GetGuid(t.player) or nil
+      if g then eligibleGuids[#eligibleGuids + 1] = g end
+      displayNames[#displayNames + 1] = DisplayName(t.player)
+      if (myGuid and g and g == myGuid) or key == myKey or key == myName:lower() or (RqLoot.Identity and RqLoot.Identity.IsSamePlayer and RqLoot.Identity:IsSamePlayer(t.player, myFull ~= "" and myFull or UnitName("player"))) then
+        selfIsEligible = true
+      end
+    end
+  end
+
+  self.activePublicRoll = {
+    sessionId = session.sessionId,
+    itemId = item.itemId,
+    itemLink = itemLink,
+    mode = mode,
+    label = label,
+    eligible = eligible,
+    eligibleOrder = eligibleOrder,
+    token = token,
+  }
+
+  local listStr = table.concat(displayNames, ", ")
+  if mode == "list_tie" then
+    SendRaidChat(string.format("Tied list item %s (%s): %s — those players will now roll",
+      itemLink, label or "List Tie", listStr))
+  else
+    SendRaidChat(string.format("%s selected %s for %s — those players will now roll",
+      listStr, label or "Upgrade", itemLink))
+  end
+
+  if RqLoot.Protocol and RqLoot.Protocol.COMMAND and RqLoot.Protocol.COMMAND.PUBLIC_ROLL_REQUEST then
+    local reqPayload = {
+      token = token,
+      itemLink = itemLink,
+      mode = mode,
+      label = label,
+      eligibleKeys = eligibleKeys,
+      eligibleGuids = eligibleGuids,
+    }
+    if IsInRaid() or IsInGroup() then
+      RqLoot:BroadcastProtocolImmediate(
+        RqLoot.Protocol.COMMAND.PUBLIC_ROLL_REQUEST,
+        session.sessionId,
+        session.itemRevision or 0,
+        item.itemId,
+        reqPayload
+      )
+    end
+    for _, t in ipairs(targets) do
+      local key = t.key or NormalizeKey(t.player)
+      if key and key ~= myKey and RqLoot.WhisperProtocolImmediate then
+        local whisperTarget = (RqLoot.Identity and RqLoot.Identity.GetFullName and RqLoot.Identity:GetFullName(t.player)) or t.player
+        RqLoot:WhisperProtocolImmediate(
+          RqLoot.Protocol.COMMAND.PUBLIC_ROLL_REQUEST,
+          session.sessionId,
+          session.itemRevision or 0,
+          item.itemId,
+          reqPayload,
+          whisperTarget
+        )
+      end
+    end
+  end
+
+  if selfIsEligible then
+    local rollToken = token
+    local doLocalRoll = function()
+      local rr = _G.RandomRoll
+      if type(rr) ~= "function" then
+        RqLoot:Info("Auto-roll API (_G.RandomRoll) unavailable — please type /roll (1-100) for " .. itemLink .. ".")
+        if RqLoot.client and RqLoot.client.ShowRollPrompt then
+          RqLoot.client:ShowRollPrompt(itemLink)
+        end
+        return
+      end
+      local ok, err = pcall(rr, 1, 100)
+      if not ok then
+        RqLoot:Info("Auto-roll blocked (" .. tostring(err) .. ") — click Roll (1-100) for " .. itemLink .. ".")
+        if RqLoot.client and RqLoot.client.ShowRollPrompt then
+          RqLoot.client:ShowRollPrompt(itemLink)
+        end
+        return
+      end
+      if C_Timer and C_Timer.After then
+        C_Timer.After(1.0, function()
+          local active = self.activePublicRoll
+          if active and active.token == rollToken and active.eligible[myKey] and active.eligible[myKey].roll == nil then
+            RqLoot:Info("Auto-roll did not fire — click Roll (1-100) or type /roll for " .. itemLink .. ".")
+            if RqLoot.client and RqLoot.client.ShowRollPrompt then
+              RqLoot.client:ShowRollPrompt(itemLink)
+            end
+          end
+        end)
+      end
+    end
+    if C_Timer and C_Timer.After then
+      C_Timer.After(0.05, doLocalRoll)
+    else
+      doLocalRoll()
+    end
+  end
+
+  self:Refresh()
 end
 
 function RollPanel:OnSystemMessage(text)
@@ -554,26 +757,35 @@ function RollPanel:OnSystemMessage(text)
   if not roller or not rollVal then return end
   if tonumber(minVal) ~= 1 or tonumber(maxVal) ~= 100 then return end
 
-  local session = self:GetSession()
-  if not session or not session.itemOrder then return end
+  local active = self.activePublicRoll
+  if not active then return end
+
   local rollNum = tonumber(rollVal)
   local rollerKey = NormalizeKey(roller)
   if not rollerKey or not rollNum then return end
 
-  -- Match this /roll against the first currently tied item waiting on this player.
-  for _, itemId in ipairs(session.itemOrder) do
-    local item = session:GetItemById(itemId)
-    if item and not item:GetWinner() then
-      local cat, data = self:ClassifyItem(session, item)
-      if cat == "tied" and data and data.tiedEntries then
-        for _, entry in ipairs(data.tiedEntries) do
-          if (entry.key or NormalizeKey(entry.player)) == rollerKey and not entry.roll then
-            self:RecordTieRoll(itemId, entry.player, rollNum)
-            return
-          end
-        end
-      end
+  local rec = active.eligible[rollerKey]
+  if not rec or rec.roll ~= nil then return end
+
+  rec.roll = math.floor(rollNum)
+
+  local session = self:GetSession()
+  if session then
+    local item = session:GetItemById(active.itemId)
+    if item and session.SetBidderRoll then
+      session:SetBidderRoll(item, rec.name, rec.roll, true)
     end
+  end
+  if active.mode == "list_tie" then
+    self.tieRolls[active.itemId] = self.tieRolls[active.itemId] or {}
+    self.tieRolls[active.itemId][rollerKey] = { name = rec.name, roll = rec.roll }
+  end
+
+  local rolled, total = self:GetActiveRollProgress(active.itemId)
+  if rolled and total and rolled >= total then
+    self:FinishActivePublicRoll()
+  else
+    self:ScheduleRefresh()
   end
 end
 
@@ -793,6 +1005,14 @@ local function CsvEscape(val)
   return s
 end
 
+local function PlainItemName(raw)
+  local s = tostring(raw or "Item")
+  local bracket = s:match("%[(.-)%]")
+  if bracket and bracket ~= "" then return bracket end
+  s = s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H[^|]*|h", ""):gsub("|h", "")
+  return (s ~= "" and s) or "Item"
+end
+
 function RollPanel:BuildLootLogTmbCsv()
   local db = AccountDB()
   local entries = db.sessionLootLog or {}
@@ -803,14 +1023,19 @@ function RollPanel:BuildLootLogTmbCsv()
   for _, e in ipairs(entries) do
     local tag = tostring(e.tag or "Awarded")
     local lowerTag = string.lower(tag)
-    local isOffspec = (lowerTag:find("offspec") or lowerTag:find("%fos%f[%W]")) and "1" or "0"
+    local isOffspec = (lowerTag:find("offspec") or (" " .. lowerTag .. " "):find("[^%a]os[^%a]")) and "1" or "0"
     local note = tag:sub(1, 140)
     local resp = lowerTag:find("disenchant") and "Disenchant" or note
+    local itemId = tonumber(e.itemId)
+    if not itemId and type(e.item) == "string" then
+      itemId = tonumber(e.item:match("item:(%d+)"))
+    end
+    local itemDate = (e.date and e.date ~= "") and e.date or (date and date("%Y-%m-%d %H:%M:%S") or "")
     lines[#lines + 1] = table.concat({
       CsvEscape(e.winner or ""),
-      CsvEscape(e.itemId or ""),
-      CsvEscape(e.item or "Item"),
-      CsvEscape(e.date or ""),
+      CsvEscape(itemId or ""),
+      CsvEscape(PlainItemName(e.item)),
+      CsvEscape(itemDate),
       isOffspec,
       CsvEscape(resp),
       CsvEscape(note),
@@ -865,6 +1090,7 @@ function RollPanel:CreateLootLogWindow()
     fontSize = 10,
   })
   modeBtn:SetPoint("RIGHT", closeBtn, "LEFT", -8, 0)
+  modeBtn:SetFrameLevel((hdr:GetFrameLevel() or 1) + 5)
   modeBtn:SetScript("OnClick", function()
     self.lootLogMode = (self.lootLogMode == "tmb") and "text" or "tmb"
     self:RefreshLootLogWindow()
@@ -938,18 +1164,45 @@ function RollPanel:RefreshLootLogWindow()
   if f.modeBtn then
     f.modeBtn:SetText(isTmb and "Format: TMB CSV" or "Format: Discord")
   end
-  local text = isTmb and self:BuildLootLogTmbCsv() or self:BuildLootLogText()
-  f.editBox:SetText(text)
-  if f.editBox.GetTextHeight then
-    f.editBox:SetHeight(math.max(300, (f.editBox:GetTextHeight() or 0) + 24))
+  if f.hintText then
+    if isTmb then
+      f.hintText:SetText("TMB CSV ready — press Ctrl+C, then paste into ThatsMyBiS: Loot > Assign Loot > Import Loot From CSV.")
+    else
+      f.hintText:SetText("Discord format — press Ctrl+C to copy. Click 'Format: Discord' above to switch to TMB CSV.")
+    end
+  end
+  local ok, text = pcall(function()
+    return isTmb and self:BuildLootLogTmbCsv() or self:BuildLootLogText()
+  end)
+  if not ok then
+    text = "Error formatting Loot Log: " .. tostring(text)
+    self.lootLogMode = "text"
+  end
+  if f.editBox then
+    f.editBox:ClearFocus()
+    f.editBox:SetText(text)
+    if f.editBox.SetCursorPosition then f.editBox:SetCursorPosition(0) end
+    if f.editBox.GetTextHeight then
+      f.editBox:SetHeight(math.max(300, (f.editBox:GetTextHeight() or 0) + 24))
+    end
+    if text ~= "" then
+      local eb = f.editBox
+      local selectFn = function()
+        if eb and f:IsShown() then
+          eb:SetFocus()
+          eb:HighlightText()
+        end
+      end
+      if C_Timer and C_Timer.After then
+        C_Timer.After(0, selectFn)
+      else
+        selectFn()
+      end
+    end
   end
   if f.countText then
     local modeLabel = isTmb and "TMB CSV" or "Discord"
     f.countText:SetText(string.format("%d awarded %s logged (%s)", n, (n == 1) and "item" or "items", modeLabel))
-  end
-  if text ~= "" then
-    f.editBox:SetFocus()
-    f.editBox:HighlightText()
   end
 end
 
@@ -1091,55 +1344,62 @@ function RollPanel:ConfirmAllUnique()
 end
 
 function RollPanel:RerollTieItem(item, data)
-  local session = self:GetSession()
   if not item or not data or not data.tiedEntries then return end
-  self.tieRolls[item.itemId] = {}
-  for _, entry in ipairs(data.tiedEntries) do
-    local newRoll = math.random(1, 100)
-    local key = entry.key or NormalizeKey(entry.player)
-    if key then
-      self.tieRolls[item.itemId][key] = { name = entry.player, roll = newRoll }
-    end
-    if session and session.SetBidderRoll then
-      session:SetBidderRoll(item, entry.player, newRoll, true)
+  local targets = data.tiedEntries
+  local topRoll = nil
+  local allRolled = true
+  for _, e in ipairs(targets) do
+    if e.roll == nil then
+      allRolled = false
+    elseif topRoll == nil or e.roll > topRoll then
+      topRoll = e.roll
     end
   end
-  RqLoot:Info("Rerolled tied players for " .. (item.link or item.name or "item") .. ".")
-  self:Refresh()
+  if allRolled and topRoll ~= nil then
+    local tiedTop = {}
+    for _, e in ipairs(targets) do
+      if e.roll == topRoll then tiedTop[#tiedTop + 1] = e end
+    end
+    if #tiedTop >= 2 then
+      targets = tiedTop
+    end
+  end
+  local label = string.format("%sList #%d", data.isAlt and "Alt " or "", data.rank or 0)
+  self:StartPublicRoll(item, "list_tie", targets, label)
 end
 
 function RollPanel:RerollUnlistedTie(item, cands)
-  local session = self:GetSession()
-  if not session or not item or not cands or #cands < 2 then return end
+  if not item or not cands or #cands < 2 then return end
   local topSort = cands[1].sort
-  local topRoll = cands[1].roll
-  local targets = {}
+  local topTier = {}
+  local topRoll = nil
+  local allRolled = true
   for _, c in ipairs(cands) do
-    if c.sort == topSort and c.roll == topRoll then
-      targets[#targets + 1] = c
-    end
-  end
-  if #targets < 2 then
-    targets = {}
-    for _, c in ipairs(cands) do
-      if c.sort == topSort then
-        targets[#targets + 1] = c
+    if c.sort == topSort then
+      topTier[#topTier + 1] = c
+      if c.roll == nil then
+        allRolled = false
+      elseif topRoll == nil or c.roll > topRoll then
+        topRoll = c.roll
       end
     end
   end
-  if #targets < 2 then
-    RqLoot:Info("No tied bidders at the top priority tier for " .. (item.link or item.name or "item") .. ".")
-    return
-  end
-  for _, c in ipairs(targets) do
-    local newRoll = math.random(1, 100)
-    if session.SetBidderRoll then
-      session:SetBidderRoll(item, c.player, newRoll, true)
+  local targets = topTier
+  if allRolled and topRoll ~= nil then
+    local tiedTop = {}
+    for _, c in ipairs(topTier) do
+      if c.roll == topRoll then tiedTop[#tiedTop + 1] = c end
+    end
+    if #tiedTop >= 2 then
+      targets = tiedTop
     end
   end
-  self.selectedWinners[item.itemId] = nil
-  RqLoot:Info("Rerolled tied bidders for " .. (item.link or item.name or "item") .. ".")
-  self:Refresh()
+  if #targets < 2 then
+    RqLoot:Info("Only one bidder is in the top tier for " .. (item.link or item.name or "item") .. " — ready to Award & Announce.")
+    return
+  end
+  local tierLabel = (targets[1].isAlt and "Alt " or "") .. (targets[1].label or "Upgrade")
+  self:StartPublicRoll(item, "unlisted", targets, tierLabel)
 end
 
 -- === UI Construction ===
@@ -1164,10 +1424,34 @@ function RollPanel:SendLootForBids()
     return
   end
   if session.published then
-    RqLoot:Info("Loot is already live for bids. Use /aqlm -> Resend if a raider missed it.")
-    return
+    if master.ForceReopenClientForCurrentSession then
+      master:ForceReopenClientForCurrentSession()
+    end
+  else
+    master:PublishOwnedSessionStart()
+    if IsInRaid() or IsInGroup() then
+      local sid, rev = session.sessionId, session.itemRevision
+      local sendForceOpen = function()
+        RqLoot:BroadcastProtocolImmediate(
+          RqLoot.Protocol.COMMAND.OPEN_CLIENT,
+          sid,
+          rev,
+          nil,
+          { force = true }
+        )
+      end
+      if C_Timer and C_Timer.After then
+        C_Timer.After(0.15, sendForceOpen)
+      else
+        sendForceOpen()
+      end
+    end
   end
-  master:PublishOwnedSessionStart()
+  if RqLoot.client and RqLoot.client.ShowSessionById then
+    RqLoot.client:ShowSessionById(session.sessionId)
+  elseif RqLoot.client and RqLoot.client.Show then
+    RqLoot.client:Show()
+  end
   if RqLoot.Theme then RqLoot.Theme:PlaySoftSound() end
   self:ScheduleRefresh()
 end
@@ -1677,6 +1961,9 @@ function RollPanel:Refresh()
 
   self:ClearRenderedRows()
 
+  if f.showAssignedPill then f.showAssignedPill:SetChecked(self.showAssigned) end
+  if f.autoMlPill and RqLoot.AutoML then f.autoMlPill:SetChecked(RqLoot.AutoML:IsEnabled()) end
+
   -- Update Trade Queue count badge
   if f.tradeBtn then
     local tc = (RqLoot.tradeQueue and RqLoot.tradeQueue.GetCount and RqLoot.tradeQueue:GetCount()) or 0
@@ -1904,12 +2191,22 @@ function RollPanel:Refresh()
         self:AwardAndAnnounce(item, winnerName, tag, otherStr, false)
       end)
 
-      local rerollBtn = T:CreateFlatButton(row, "Reroll Tie", 80, 24, {
+      local s2Rolled, s2Total = self:GetActiveRollProgress(item.itemId)
+      local s2HasMissing = false
+      for _, e in ipairs(tied) do if e.roll == nil then s2HasMissing = true break end end
+      local s2BtnText = (s2Rolled and string.format("Rolling %d/%d", s2Rolled, s2Total)) or (s2HasMissing and "Roll Item") or "Reroll Tie"
+      local rerollBtn = T:CreateFlatButton(row, s2BtnText, 92, 24, {
         border = { 0.98, 0.78, 0.22, 0.70 },
         textColor = T.COLORS.tied,
       })
       rerollBtn:SetPoint("RIGHT", awardBtn, "LEFT", -6, 0)
       rerollBtn:SetScript("OnClick", function() self:RerollTieItem(item, data) end)
+      rerollBtn:SetTooltipHandlers(function(button)
+        GameTooltip:SetOwner(button, "ANCHOR_TOP")
+        GameTooltip:SetText("Public /roll for Tied List Item", 1, 0.82, 0)
+        GameTooltip:AddLine("Announces the tied list players in raid/party chat and triggers a server-side /roll (1-100) for each player.", 1, 1, 1, true)
+        GameTooltip:Show()
+      end, function() GameTooltip:Hide() end)
 
       y = y + rowHeight + 6
     end
@@ -1919,7 +2216,7 @@ function RollPanel:Refresh()
 
   -- 3. Unlisted Items — Parallel Bid & Auto-Roll
   local hdr3
-  hdr3, y = CreateSectionHeader(content, y, "Not on List — Parallel Bids & Auto-Rolls", "Upgrade > Conditional > Offspec", #unlistedList,
+  hdr3, y = CreateSectionHeader(content, y, "Not on List — Parallel Bids", "Upgrade > Conditional > Offspec · Public /roll", #unlistedList,
     T.COLORS.unlisted[1], T.COLORS.unlisted[2], T.COLORS.unlisted[3])
   self:TrackFrame(hdr3)
 
@@ -2058,18 +2355,30 @@ function RollPanel:Refresh()
         end)
 
         if #cands >= 2 then
-          local rerollBtn = T:CreateFlatButton(row, "Reroll Tie", 80, 24, {
-            border = { 0.98, 0.78, 0.22, 0.70 },
-            textColor = T.COLORS.tied,
-          })
-          rerollBtn:SetPoint("RIGHT", awardBtn, "LEFT", -6, 0)
-          rerollBtn:SetScript("OnClick", function() self:RerollUnlistedTie(item, cands) end)
-          rerollBtn:SetTooltipHandlers(function(button)
-            GameTooltip:SetOwner(button, "ANCHOR_TOP")
-            GameTooltip:SetText("Reroll Tie", 1, 0.82, 0)
-            GameTooltip:AddLine("Rerolls bidders tied at the top priority tier and roll (or all bidders in the top tier if none are tied).", 1, 1, 1, true)
-            GameTooltip:Show()
-          end, function() GameTooltip:Hide() end)
+          local s3Rolled, s3Total = self:GetActiveRollProgress(item.itemId)
+          local topSort = cands[1].sort
+          local s3TopCount, s3Missing = 0, false
+          for _, c in ipairs(cands) do
+            if c.sort == topSort then
+              s3TopCount = s3TopCount + 1
+              if c.roll == nil then s3Missing = true end
+            end
+          end
+          if s3TopCount >= 2 then
+            local s3BtnText = (s3Rolled and string.format("Rolling %d/%d", s3Rolled, s3Total)) or (s3Missing and "Roll Item") or "Reroll Tie"
+            local rerollBtn = T:CreateFlatButton(row, s3BtnText, 92, 24, {
+              border = { 0.98, 0.78, 0.22, 0.70 },
+              textColor = T.COLORS.tied,
+            })
+            rerollBtn:SetPoint("RIGHT", awardBtn, "LEFT", -6, 0)
+            rerollBtn:SetScript("OnClick", function() self:RerollUnlistedTie(item, cands) end)
+            rerollBtn:SetTooltipHandlers(function(button)
+              GameTooltip:SetOwner(button, "ANCHOR_TOP")
+              GameTooltip:SetText("Public /roll for Top Bidders", 1, 0.82, 0)
+              GameTooltip:AddLine("Announces the top-tier bidders in raid/party chat and triggers a server-side /roll (1-100) for each player.", 1, 1, 1, true)
+              GameTooltip:Show()
+            end, function() GameTooltip:Hide() end)
+          end
         end
       end
 
@@ -2077,39 +2386,74 @@ function RollPanel:Refresh()
     end
   end
 
-  -- 4. Assigned (optional)
-  if self.showAssigned and #assignedList > 0 then
+  -- 4. Assigned (optional — combines live session awards with Loot Log so traded items stay visible)
+  if self.showAssigned then
+    local displayAssigned = {}
+    local seenAssigned = {}
+    for _, rec in ipairs(assignedList) do
+      local item = rec.item
+      local w = rec.data and rec.data.winner or "?"
+      local plainName = PlainItemName(item.name or item.link)
+      local dedupKey = tostring(item.blizzardItemId or plainName):lower() .. "::" .. DisplayName(w):lower()
+      seenAssigned[dedupKey] = true
+      displayAssigned[#displayAssigned + 1] = { item = item, winner = w, tag = nil }
+    end
+    local logEntries = db.sessionLootLog or {}
+    for i = #logEntries, 1, -1 do
+      local e = logEntries[i]
+      local plainName = PlainItemName(e.item)
+      local dedupKey = tostring(e.itemId or plainName):lower() .. "::" .. DisplayName(e.winner or "?"):lower()
+      if not seenAssigned[dedupKey] then
+        seenAssigned[dedupKey] = true
+        displayAssigned[#displayAssigned + 1] = { item = nil, itemName = e.item or "Item", winner = e.winner or "?", tag = e.tag }
+      end
+    end
+
     y = y + 10
     local hdr4
-    hdr4, y = CreateSectionHeader(content, y, "Assigned Items", "Completed awards", #assignedList,
+    hdr4, y = CreateSectionHeader(content, y, "Assigned Items", "Completed awards", #displayAssigned,
       T.COLORS.assigned[1], T.COLORS.assigned[2], T.COLORS.assigned[3])
     self:TrackFrame(hdr4)
 
-    for _, rec in ipairs(assignedList) do
-      local item = rec.item
-      local row = self:TrackFrame(CreateFrame("Frame", nil, content, "BackdropTemplate"))
-      row:SetPoint("TOPLEFT", 2, -y)
-      row:SetSize(contentWidth - 4, 34)
-      T:ApplyBackdrop(row, { 0.055, 0.064, 0.085, 0.78 }, T.COLORS.border, 1)
-      T:CreateAccentBar(row, T.COLORS.assigned[1], T.COLORS.assigned[2], T.COLORS.assigned[3], 3)
+    if #displayAssigned == 0 then
+      local none = self:TrackFrame(CreateFrame("Frame", nil, content))
+      none:SetPoint("TOPLEFT", 10, -y)
+      none:SetSize(contentWidth - 20, 20)
+      local nt = T:CreateFontString(none, 10, T.COLORS.textDim, "", "LEFT")
+      nt:SetPoint("LEFT", 0, 0)
+      nt:SetText("No assigned items yet.")
+      y = y + 24
+    else
+      for _, rec in ipairs(displayAssigned) do
+        local row = self:TrackFrame(CreateFrame("Frame", nil, content, "BackdropTemplate"))
+        row:SetPoint("TOPLEFT", 2, -y)
+        row:SetSize(contentWidth - 4, 34)
+        T:ApplyBackdrop(row, { 0.055, 0.064, 0.085, 0.78 }, T.COLORS.border, 1)
+        T:CreateAccentBar(row, T.COLORS.assigned[1], T.COLORS.assigned[2], T.COLORS.assigned[3], 3)
 
-      local iconBtn = CreateFrame("Frame", nil, row)
-      iconBtn:SetSize(300, 26)
-      iconBtn:SetPoint("TOPLEFT", 10, -4)
-      AttachItemTooltip(iconBtn, item)
+        if rec.item then
+          local iconBtn = CreateFrame("Frame", nil, row)
+          iconBtn:SetSize(300, 26)
+          iconBtn:SetPoint("TOPLEFT", 10, -4)
+          AttachItemTooltip(iconBtn, rec.item)
+          local iconHolder = T:CreateCroppedIcon(iconBtn, rec.item, 22)
+          iconHolder:SetPoint("LEFT", 0, 0)
+          local itemText = T:CreateFontString(iconBtn, 11, T.COLORS.textMuted, "", "LEFT")
+          itemText:SetPoint("LEFT", iconHolder, "RIGHT", 8, 0)
+          itemText:SetText(rec.item.link or rec.item.name or "Item")
+        else
+          local itemText = T:CreateFontString(row, 11, T.COLORS.textMuted, "", "LEFT")
+          itemText:SetPoint("LEFT", 14, 0)
+          itemText:SetText(rec.itemName or "Item")
+        end
 
-      local iconHolder = T:CreateCroppedIcon(iconBtn, item, 22)
-      iconHolder:SetPoint("LEFT", 0, 0)
+        local winText = T:CreateFontString(row, 11, T.COLORS.textMuted, "", "RIGHT")
+        winText:SetPoint("RIGHT", -12, 0)
+        local tagSuffix = (rec.tag and rec.tag ~= "") and ("  |cff88929e(" .. rec.tag .. ")|r") or ""
+        winText:SetText("Awarded to " .. ClassColoredName(rec.winner) .. tagSuffix)
 
-      local itemText = T:CreateFontString(iconBtn, 11, T.COLORS.textMuted, "", "LEFT")
-      itemText:SetPoint("LEFT", iconHolder, "RIGHT", 8, 0)
-      itemText:SetText(item.link or item.name or "Item")
-
-      local winText = T:CreateFontString(row, 11, T.COLORS.textMuted, "", "RIGHT")
-      winText:SetPoint("RIGHT", -12, 0)
-      winText:SetText("Awarded to " .. ClassColoredName(rec.data.winner))
-
-      y = y + 38
+        y = y + 38
+      end
     end
   end
 

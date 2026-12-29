@@ -502,13 +502,8 @@ function Session:ApplyOwnerBidAndGear(player, item, bid, gear1, gear2, classId, 
     self:SetBidderNote(item, player, nextNote)
   end
   self:SetBidderAutobid(item, player, isAutobid)
-  if not RqLoot.Protocol:IsPassLike(semanticBid) then
-    if roll and tonumber(roll) then
-      self:SetBidderRoll(item, player, roll, false)
-    elseif not self:GetBidderRoll(item, player) then
-      self:SetBidderRoll(item, player, math.random(1, 100), false)
-    end
-  end
+  -- Hidden client-side rolls removed: rolls are now captured exclusively from
+  -- Blizzard server-side /roll (1-100) via RollPanel's PUBLIC_ROLL_REQUEST flow.
 
   -- Deliberately NOT bumping revision here. This used to fire on every
   -- individual bid; in a busy raid that meant revision climbing 200-300+
@@ -559,9 +554,7 @@ function Session:ApplyBidApplied(player, item, bid, gear1, gear2, classId, revis
     self:SetBidderNote(item, player, note)
   end
   self:SetBidderAutobid(item, player, isAutobid)
-  if roll and tonumber(roll) and not RqLoot.Protocol:IsPassLike(semanticBid) then
-    self:SetBidderRoll(item, player, roll, false)
-  end
+
 
   if revision then
     RqLoot.SessionRegistry:ApplyBidRevision(self, revision)

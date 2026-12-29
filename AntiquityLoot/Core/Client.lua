@@ -273,6 +273,9 @@ function Client:Create()
   RqLoot:AddCommandHandler(P.BID_REQUEST_BATCH, function(sender, envelope)
     client:OnProtocolRemoteBidRequestBatch(sender, envelope)
   end)
+  RqLoot:AddCommandHandler(P.PUBLIC_ROLL_REQUEST, function(sender, envelope)
+    client:OnProtocolPublicRollRequest(sender, envelope)
+  end)
 
   RqLoot:RegisterEvent("PLAYER_EQUIPMENT_CHANGED", function(_, slot)
     client:UpdateEquippedGear(tonumber(slot))
@@ -1789,9 +1792,6 @@ function Client:BidOnItem(item, bid, sessionOverride, isAutobid)
     -- String label (e.g. "Resto/T5") when this bid was auto-placed, false
     -- otherwise -- see Autobid:GetActiveBisLabel/Session:GetBidderAutobid.
     autobid = isAutobid or false,
-    roll = (not RqLoot.Protocol:IsPassLike(semanticBid))
-      and ((session.GetBidderRoll and session:GetBidderRoll(item, RqLoot.Identity:GetLocalFullName() or RqLoot.player)) or math.random(1, 100))
-      or nil,
   }
 
   if session:IsLocallyOwned() then
@@ -3044,4 +3044,177 @@ function Client:OnSessionChanged(session, reloadDropdown, index)
   end
 
   self:UpdateSessionInfo(reloadDropdown)
+end
+
+function Client:ShowRollPrompt(itemLabel)
+  local T = RqLoot.Theme
+  if not self._rollPromptFrame then
+    local f = CreateFrame("Frame", "AntiquityLootRollPrompt", UIParent, "BackdropTemplate")
+    f:SetSize(280, 96)
+    f:SetPoint("CENTER", UIParent, "CENTER", 0, 140)
+    f:SetFrameStrata("DIALOG")
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    if T and T.ApplyBackdrop then
+      T:ApplyBackdrop(f, T.COLORS.bgShell, T.COLORS.borderStrong, 1)
+    end
+    local title = T and T:CreateFontString(f, 12, T.COLORS.textPrimary, "OUTLINE", "CENTER") or f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("TOP", 0, -12)
+    title:SetText("Your Turn to Roll")
+    local itemTxt = T and T:CreateFontString(f, 11, T.COLORS.accent, "", "CENTER") or f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    itemTxt:SetPoint("TOP", title, "BOTTOM", 0, -4)
+    itemTxt:SetWidth(256)
+    itemTxt:SetWordWrap(false)
+    f.itemTxt = itemTxt
+    local rollBtn
+    if T and T.CreateFlatButton then
+      rollBtn = T:CreateFlatButton(f, "Roll (1-100)", 128, 28, {
+        bg = { 0.08, 0.24, 0.14, 0.96 },
+        bgHover = { 0.12, 0.34, 0.20, 0.98 },
+        border = { 0.22, 0.78, 0.42, 0.85 },
+        textColor = T.COLORS.unique,
+      })
+    else
+      rollBtn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+      rollBtn:SetSize(128, 28)
+      rollBtn:SetText("Roll (1-100)")
+    end
+    rollBtn:SetPoint("BOTTOM", 0, 12)
+    rollBtn:SetScript("OnClick", function()
+      if type(_G.RandomRoll) == "function" then pcall(_G.RandomRoll, 1, 100) else RqLoot:Info("Please type /roll (1-100).") end
+      f:Hide()
+    end)
+    local closeX = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+    closeX:SetSize(20, 20)
+    closeX:SetPoint("TOPRIGHT", -2, -2)
+    closeX:SetScript("OnClick", function() f:Hide() end)
+    self._rollPromptFrame = f
+  end
+  self._rollPromptFrame.itemTxt:SetText(tostring(itemLabel or "Item"))
+  self._rollPromptFrame:Show()
+end
+
+function Client:OnProtocolPublicRollRequest(sender, envelope)
+  if type(envelope) ~= "table" then return end
+  local payload = envelope.payload
+  if type(payload) ~= "table" then return end
+
+  local session = (envelope.sessionId and self.GetSessionById and self:GetSessionById(envelope.sessionId)) or self.activeSession
+  -- Only trust roll requests from the session owner when owner identity is known and comparable.
+  if session and sender then
+    local ownerGuid = session.ownerGuid
+    local ownerName = session.ownerName
+    if not ownerName and session.owner and not tostring(session.owner):match("^Player%-") then
+      ownerName = session.owner
+    end
+    local matched = false
+    if ownerName then
+      if RqLoot.Identity and RqLoot.Identity.IsSamePlayer then
+        matched = RqLoot.Identity:IsSamePlayer(sender, ownerName)
+      end
+      if not matched then
+        local sShort = tostring(sender):match("^([^%-]+)") or ""
+        local oShort = tostring(ownerName):match("^([^%-]+)") or ""
+        matched = (sShort ~= "" and oShort ~= "" and sShort:lower() == oShort:lower())
+      end
+      if not matched then
+        RqLoot:Info("[Auto-Roll] Ignored roll request: sender=" .. tostring(sender) .. " owner=" .. tostring(ownerName))
+        return
+      end
+    elseif ownerGuid and RqLoot.Identity and RqLoot.Identity.GetGuid then
+      local sGuid = RqLoot.Identity:GetGuid(sender)
+      if sGuid and sGuid ~= ownerGuid then
+        RqLoot:Info("[Auto-Roll] Ignored roll request: guid mismatch")
+        return
+      end
+    end
+  end
+
+  local token = payload.token
+  if token then
+    self._seenPublicRollTokens = self._seenPublicRollTokens or {}
+    if self._seenPublicRollTokens[token] then return end
+    self._seenPublicRollTokens[token] = true
+  end
+
+  local eligibleKeys = payload.eligibleKeys
+  local eligibleGuids = payload.eligibleGuids
+  local isEligible = false
+
+  -- 1. Prefer exact UnitGUID match (immune to WoW Forever surnames/spaces).
+  local myGuid = UnitGUID and UnitGUID("player") or nil
+  if myGuid and type(eligibleGuids) == "table" then
+    for _, g in ipairs(eligibleGuids) do
+      if g == myGuid then
+        isEligible = true
+        break
+      end
+    end
+  end
+
+  -- 2. Fallback to full name (GetLocalFullName includes Forever surname), then UnitName("player").
+  local myFull = (RqLoot.Identity and RqLoot.Identity.GetLocalFullName and RqLoot.Identity:GetLocalFullName()) or ""
+  local myFullKey = (myFull:match("^([^%-]+)") or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower()
+  local myFirst = ((UnitName("player") or ""):match("^([^%-]+)") or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower()
+  local myFirstKey = myFirst
+  if not isEligible and type(eligibleKeys) == "table" then
+    for _, k in ipairs(eligibleKeys) do
+      local norm = (tostring(k or ""):match("^([^%-]+)") or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower()
+      if norm ~= "" and ((myFullKey ~= "" and norm == myFullKey) or (myFirstKey ~= "" and norm == myFirstKey)) then
+        isEligible = true
+        break
+      end
+    end
+  end
+  if not isEligible then
+    RqLoot:Debug("[Auto-Roll] Not eligible:", myFullKey, myFirstKey)
+    return
+  end
+
+  local itemLabel = payload.itemLink or "the item"
+  -- Listen briefly for our own CHAT_MSG_SYSTEM roll so if WoW silently blocks
+  -- RandomRoll without a hardware click, we show a one-click "Roll (1-100)" button.
+  self._awaitingMyRollToken = token or true
+  if not self._myRollWatchFrame then
+    local wf = CreateFrame("Frame")
+    wf:RegisterEvent("CHAT_MSG_SYSTEM")
+    wf:SetScript("OnEvent", function(_, _, text)
+      if self._awaitingMyRollToken and type(text) == "string" and text:find("%(1%-100%)") then
+        local myFullName = (RqLoot.Identity and RqLoot.Identity.GetLocalFullName and RqLoot.Identity:GetLocalFullName()) or ""
+        local myFullShort = (myFullName:match("^([^%-]+)") or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower()
+        local myFirstShort = ((UnitName("player") or ""):match("^([^%-]+)") or ""):lower()
+        local lowText = text:lower()
+        if (myFullShort ~= "" and lowText:sub(1, #myFullShort + 1) == (myFullShort .. " "))
+          or (myFirstShort ~= "" and lowText:sub(1, #myFirstShort + 1) == (myFirstShort .. " ")) then
+          self._awaitingMyRollToken = nil
+          if self._rollPromptFrame then self._rollPromptFrame:Hide() end
+        end
+      end
+    end)
+    self._myRollWatchFrame = wf
+  end
+
+  local rr = _G.RandomRoll
+  if type(rr) ~= "function" then
+    RqLoot:Info("Auto-roll API (_G.RandomRoll) unavailable — please type /roll (1-100) for " .. tostring(itemLabel) .. ".")
+    self:ShowRollPrompt(itemLabel)
+    return
+  end
+  local ok, err = pcall(rr, 1, 100)
+  if not ok then
+    RqLoot:Info("Auto-roll blocked (" .. tostring(err) .. ") — click Roll (1-100) for " .. tostring(itemLabel) .. ".")
+    self:ShowRollPrompt(itemLabel)
+    return
+  end
+  if C_Timer and C_Timer.After then
+    local activeTok = self._awaitingMyRollToken
+    C_Timer.After(1.0, function()
+      if self._awaitingMyRollToken == activeTok then
+        self:ShowRollPrompt(itemLabel)
+      end
+    end)
+  end
 end

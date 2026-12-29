@@ -7,7 +7,7 @@ RqLoot.History = History
 local type, tostring, string = type, tostring, string
 
 -- WoW APIs
-local UnitName, GetServerTime, time, ReloadUI = UnitName, GetServerTime, time, ReloadUI
+local UnitName, GetServerTime, time = UnitName, GetServerTime, time
 local CreateFrame, C_Item = CreateFrame, C_Item
 local GetItemInfo = C_Item.GetItemInfo
 local GetItemInfoInstant = C_Item.GetItemInfoInstant
@@ -22,11 +22,9 @@ end
 -- the extra hour is slack for a long post-raid cleanup.
 local SIGHTING_MAX_AGE = 3 * 3600
 
--- AntiquityLoot_History/History.lua hands its data off via a plain global
--- (AntiquityLoot_HistoryPayload), same reasoning as AntiquityLoot_AutobidData/
--- AutobidData.lua -- LibStub only keeps one shared instance per library
--- name account-wide, with no guarantee of identity, so a plain global
--- sidesteps that ambiguity entirely.
+-- Core/HistoryStore.lua hands its data off via AntiquityLoot_HistoryPayload,
+-- loaded directly by AntiquityLoot.toc before this file (no separate
+-- LoadOnDemand companion addon needed).
 local function BridgePayload()
   if AntiquityLoot_HistoryPayload and AntiquityLoot_HistoryPayload.RecordAward then
     History.payload = AntiquityLoot_HistoryPayload
@@ -34,53 +32,24 @@ local function BridgePayload()
   return History.payload ~= nil
 end
 
--- Unlike Autobid (Core/Autobid.lua), which only loads AntiquityLoot_AutobidData
--- once the player opts into using Autobid (loading ~2,990 unused BiS
--- entries otherwise would be a real, avoidable cost), History has no such
--- gate to hang on: a missed award can never be recorded after the fact, so
--- it has to be live from the very first raid a character ever loot-masters.
--- This loads unconditionally, with no enable-prompt.
+local prunedOnce = false
 local loadWarned = false
 
 function History:EnsureLoaded()
-  if BridgePayload() then return true end
-
-  C_AddOns.EnableAddOn("AntiquityLoot_History", UnitGUID("player"))
-
-  local loaded, reason = C_AddOns.LoadAddOn("AntiquityLoot_History")
-
   if BridgePayload() then
-    -- Same client quirk Core/Autobid.lua documents: a bare EnableAddOn call
-    -- needs an immediate same-session reload to durably persist the enabled
-    -- flag, or it visibly decays back to disabled across later logins. Fire
-    -- that reload silently, at most ONCE EVER per character (tracked in
-    -- AntiquityLootCharDB, the same per-character SavedVariables Recovery.lua
-    -- already guards) -- not a popup, not repeated every login, since
-    -- there's no user decision being deferred here (unlike Autobid's
-    -- opt-in prompt).
-    if type(AntiquityLootCharDB) ~= "table" then AntiquityLootCharDB = {} end
-    if not AntiquityLootCharDB.historyAddonReloadDone then
-      AntiquityLootCharDB.historyAddonReloadDone = true
-      RqLoot:Debug("History: AntiquityLoot_History enabled successfully -- reloading UI once to lock the state in.")
-      ReloadUI()
-    end
-    -- Sweep stale rows at login even if this character never loot-masters
-    -- again this session -- retention is otherwise only enforced
-    -- opportunistically on the next award (AntiquityLoot_History/History.lua's
-    -- RecordAward), which could be a long time coming.
-    self.payload:Prune(Now())
-    if self.payload.PruneSightings then
-      self.payload:PruneSightings(Now(), SIGHTING_MAX_AGE)
+    if not prunedOnce then
+      prunedOnce = true
+      self.payload:Prune(Now())
+      if self.payload.PruneSightings then
+        self.payload:PruneSightings(Now(), SIGHTING_MAX_AGE)
+      end
     end
     return true
   end
 
   if not loadWarned then
     loadWarned = true
-    RqLoot:Error(string.format(
-      "History: couldn't load the AntiquityLoot_History addon (reason=%s) -- loot awards won't be recorded to persistent history this session. Check it's enabled in your AddOns list, then /reload.",
-      tostring(reason)
-    ))
+    RqLoot:Error("History: Core/HistoryStore.lua did not load -- loot awards won't be recorded to persistent history this session.")
   end
   return false
 end
@@ -226,7 +195,7 @@ end
 -- (owner's own award) and Client:ApplyAssignItemEntry (every other
 -- raider's client, observing the same award over the wire) already have
 -- in hand -- this flattens them into primitives before handing off to the
--- sub-addon payload, so AntiquityLoot_History/History.lua stays testable with
+-- sub-addon payload, so Core/HistoryStore.lua stays testable with
 -- zero Core/*.lua dependencies (see tests/history_persist_smoke.py).
 --
 -- Deliberately minimal: every field here is something the history browser

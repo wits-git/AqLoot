@@ -73,7 +73,7 @@ Protocol.COMMAND = {
   -- straggler running an unpatched build just never receives this from a
   -- patched bidder -- no different than any other new command being unknown.
   BID_REQUEST_BATCH = "BID_REQUEST_BATCH",
-  LIST_ROLL_SUBMIT = "LIST_ROLL_SUBMIT",
+  PUBLIC_ROLL_REQUEST = "PUBLIC_ROLL_REQUEST",
   LIST_STATUS_SYNC = "LIST_STATUS_SYNC",
   -- Officer voting (advisory only -- never touches bids/ACL/authority).
   -- Read-only officer viewers whisper VOTE_REQUEST to the session owner, who
@@ -207,7 +207,7 @@ local COMMAND_PRIORITY = {
   -- Matches BID_REQUEST above -- same logical action (a bid), shouldn't get
   -- different treatment just because it happened to batch.
   [Protocol.COMMAND.BID_REQUEST_BATCH] = Protocol.PRIORITY.NORMAL,
-  [Protocol.COMMAND.LIST_ROLL_SUBMIT] = Protocol.PRIORITY.ALERT,
+  [Protocol.COMMAND.PUBLIC_ROLL_REQUEST] = Protocol.PRIORITY.ALERT,
   [Protocol.COMMAND.LIST_STATUS_SYNC] = Protocol.PRIORITY.NORMAL,
   -- Matches BID_REQUEST above -- same logical action (an officer's vote
   -- click), shouldn't sit behind ordinary NORMAL-tier traffic in the
