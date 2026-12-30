@@ -625,11 +625,14 @@ function TradeQueue:OnTradeShow()
   end
   RqLoot:Debug("TradeShowTrace matched", #matches, "item(s) for", self.tradeTarget)
 
+  self.tradeSessionId = (self.tradeSessionId or 0) + 1
+  local showId = self.tradeSessionId
+  local expectedTarget = self.tradeTarget
   for index = 1, math.min(#matches, MAX_ITEMS_IN_TRADE) do
     local match = matches[index]
     C_Timer.After(index * 0.1, function()
-      if not TradeFrame:IsShown() then
-        RqLoot:Debug("TradeShowTrace bail", "TradeFrame closed before slot", index, "could be filled")
+      if not TradeFrame:IsShown() or self.tradeSessionId ~= showId or self.tradeTarget ~= expectedTarget then
+        RqLoot:Debug("TradeShowTrace bail", "Trade window changed/closed before slot", index, "could be filled")
         return
       end
       local bag, slot = match.bag, match.slot
@@ -720,11 +723,12 @@ function TradeQueue:OnInfoMessage(messageType)
     local link = self.tradedLinks and self.tradedLinks[slot]
     if link then
       local key = pendingAutoFill[slot]
-      if key and self.db[key] and not used[key] then
+      local queued = key and self.db[key] or nil
+      if queued and not used[key] and queued.link == link then
         used[key] = true
         self.db[key] = nil
         removed = removed + 1
-      elseif not key then
+      else
         for dbKey, entry in pairs(self.db) do
           if not used[dbKey] and entry.direction ~= "incoming" and SamePlayer(entry.counterparty, target) and entry.link == link then
             used[dbKey] = true

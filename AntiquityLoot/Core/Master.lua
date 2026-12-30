@@ -4197,7 +4197,11 @@ function Master:ReopenItem(item)
     RqLoot:Info("Items can only be reopened by", self.session.owner)
     return
   end
+  local prevWinner = item and item.GetWinner and item:GetWinner() or nil
   self.ownSession:ReopenItem(item)
+  if RqLoot.rollPanel and RqLoot.rollPanel.OnItemReopened then
+    RqLoot.rollPanel:OnItemReopened(item, prevWinner)
+  end
 end
 
 -- Officer voting -- purely advisory (see the "Votes" column/tooltip in
@@ -5671,6 +5675,9 @@ function Master:OnClearButtonClicked()
     RqLoot.client:BindOwnedSession(self.ownSession)
     self:OnSessionChanged(self.session)
     if RqLoot.rollPanel then
+      if RqLoot.rollPanel.OnSessionCleared then
+        RqLoot.rollPanel:OnSessionCleared()
+      end
       if RqLoot.rollPanel.window and RqLoot.rollPanel.window:IsShown() then
         RqLoot.rollPanel:Refresh()
       else

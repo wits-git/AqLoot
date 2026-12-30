@@ -62,12 +62,17 @@ end
 
 local function FindSelfCandidateIndex(slot)
   if not GetMasterLootCandidate then return nil end
-  local myName = StripRealm(UnitName("player") or ""):lower()
-  if myName == "" then return nil end
+  local fullName = (RqLoot.Identity and RqLoot.Identity.GetLocalFullName and RqLoot.Identity:GetLocalFullName()) or ""
+  local myFull = StripRealm(fullName):lower()
+  local myShort = StripRealm(UnitName("player") or ""):lower()
+  if myFull == "" and myShort == "" then return nil end
   for i = 1, 40 do
     local candidate = GetMasterLootCandidate(slot, i)
-    if candidate and StripRealm(candidate):lower() == myName then
-      return i
+    if candidate then
+      local c = StripRealm(candidate):lower()
+      if (myFull ~= "" and c == myFull) or (myShort ~= "" and c == myShort) then
+        return i
+      end
     end
   end
   return nil
@@ -110,6 +115,7 @@ function AutoML:ShouldAutoMLSlot(slot)
   if not link then return false, "no_link" end
 
   local skipQuest = RqLoot:GetPref("AutoMLSkipQuest", true)
+  local skipLegendary = RqLoot:GetPref("AutoMLSkipLegendary", true)
   local skipBoE = RqLoot:GetPref("AutoMLSkipBoE", false)
   local minQuality = self:GetMinQuality()
 
@@ -118,6 +124,10 @@ function AutoML:ShouldAutoMLSlot(slot)
 
   if skipQuest and (isQuestItem or itemType == "Quest") then
     return false, "quest"
+  end
+
+  if skipLegendary and quality == 5 then
+    return false, "legendary", link
   end
 
   if quality < minQuality then
@@ -145,7 +155,7 @@ function AutoML:ProcessLootWindow()
   pendingConfirmUntil = now + 1.5
 
   for slot = 1, numItems do
-    local ok, linkOrReason = self:ShouldAutoMLSlot(slot)
+    local ok, linkOrReason, skippedLink = self:ShouldAutoMLSlot(slot)
     if ok then
       local selfIdx = FindSelfCandidateIndex(slot)
       if selfIdx then
@@ -155,6 +165,8 @@ function AutoML:ProcessLootWindow()
           PrintMsg("Auto-ML'd " .. tostring(linkOrReason) .. " to you.")
         end
       end
+    elseif linkOrReason == "legendary" and skippedLink then
+      PrintMsg("Left legendary " .. tostring(skippedLink) .. " on boss for manual assignment.")
     end
   end
 end

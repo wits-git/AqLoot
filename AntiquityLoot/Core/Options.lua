@@ -216,8 +216,18 @@ function RqLoot:RegisterOptionsTable()
                 set = function(_, val) self:SetPref("AutoMLSkipQuest", val) end,
                 get = function() return self:GetPref("AutoMLSkipQuest", true) end,
               },
-              autoMLSkipBoE = {
+              autoMLSkipLegendary = {
                 order = 4,
+                name = "Skip legendary items",
+                desc = "Leave Legendary items (quality 5, such as Undying Leaf) on the boss for manual assignment.",
+                type = "toggle",
+                width = 1.1,
+                disabled = function() return not self:GetPref("AutoML", false) end,
+                set = function(_, val) self:SetPref("AutoMLSkipLegendary", val) end,
+                get = function() return self:GetPref("AutoMLSkipLegendary", true) end,
+              },
+              autoMLSkipBoE = {
+                order = 5,
                 name = "Skip BoE items",
                 desc = "Leave Bind-on-Equip items on the corpse instead of auto-ML'ing them to yourself.",
                 type = "toggle",
@@ -227,7 +237,7 @@ function RqLoot:RegisterOptionsTable()
                 get = function() return self:GetPref("AutoMLSkipBoE", false) end,
               },
               autoMLAnnounce = {
-                order = 5,
+                order = 6,
                 name = "Chat confirmation",
                 desc = "Print a local chat line each time an item is auto-ML'd to you.",
                 type = "toggle",
@@ -491,6 +501,7 @@ function RqLoot:RegisterOptionsTable()
   local _, categoryID = AceConfigDialog:AddToBlizOptions(AddonName, AddonName, nil, "general")
   AceConfigDialog:AddToBlizOptions(AddonName, "Loot Master", AddonName, "lootMaster")
   AceConfigDialog:AddToBlizOptions(AddonName, "Client", AddonName, "client")
+  AceConfigDialog:AddToBlizOptions(AddonName, "Loot Rolls", AddonName, "lootRolls")
   AceConfigDialog:AddToBlizOptions(AddonName, "Trade Timers", AddonName, "tradeTimers")
   AceConfigDialog:AddToBlizOptions(AddonName, "History", AddonName, "history")
   AceConfigDialog:AddToBlizOptions(AddonName, "Developer", AddonName, "developer")

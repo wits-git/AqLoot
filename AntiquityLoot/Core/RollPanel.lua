@@ -139,21 +139,50 @@ local function IsAltBid(bid)
   return type(bid) == "string" and bid:sub(1, 4) == "ALT_"
 end
 
-local function BidPriorityRank(bid)
+-- Determines whether a player is treated as an Alt using Guild Rank first:
+--   "Officer Alt" (or any rank containing "alt")  -> ALT (checked BEFORE "officer")
+--   "Guild Master", "Officer" (or rank containing "main") -> MAIN
+--   Fallback (unranked / Pug / other rank) -> TMB playerRoles override, then fallbackIsAlt.
+local function ResolveIsAlt(player, key, fallbackIsAlt)
+  local rank = RqLoot.Identity and RqLoot.Identity.GetGuildRankName and RqLoot.Identity:GetGuildRankName(player)
+  if type(rank) == "string" and rank ~= "" then
+    local lr = string.lower(strtrim_local(rank))
+    if lr:find("officer alt", 1, true) or lr:find("alt", 1, true) then
+      return true
+    end
+    if lr == "guild master" or lr:find("guild master", 1, true)
+      or lr == "gm"
+      or lr:find("officer", 1, true)
+      or lr:find("main", 1, true) then
+      return false
+    end
+  end
+  local db = AccountDB()
+  local k = key or NormalizeKey(player)
+  if k then
+    local roleOverride = db.playerRoles[k]
+    if roleOverride == "ALT" then return true end
+    if roleOverride == "MAIN" then return false end
+  end
+  return fallbackIsAlt and true or false
+end
+
+-- Enforces:
+--   main list (1) > main upgrade (2) > main conditional (3) > main offspec (4) > main pvp (5)
+--   > alt list (6) > alt upgrade (7) > alt conditional (8) > alt offspec (9) > alt pvp (10)
+local function BidPriorityRank(bid, isAlt)
   local P = RqLoot.Protocol
   local norm = (P and P:NormalizeBid(bid)) or bid
-  if norm == "MAIN_BIS" then return 1 end
-  if norm == "MAIN_UPGRADE" then return 2 end
-  if norm == "MAIN_CONDITIONAL" then return 3 end
-  if norm == "ALT_BIS" then return 4 end
-  if norm == "ALT_UPGRADE" then return 5 end
-  if norm == "ALT_CONDITIONAL" then return 6 end
-  if norm == "MAIN_PVP" then return 7 end
-  if norm == "ALT_PVP" then return 8 end
-  if norm == "MAIN_OFFSPEC" then return 9 end
-  if type(norm) == "string" and norm:find("^MAIN_OFFSPEC_") then return 9 end
-  if norm == "ALT_OFFSPEC" then return 10 end
-  if type(norm) == "string" and norm:find("^ALT_OFFSPEC_") then return 10 end
+  if type(norm) ~= "string" then return 99 end
+  local altOffset = isAlt and 5 or 0
+  if norm == "MAIN_BIS" or norm == "ALT_BIS" then return 1 + altOffset end
+  if norm == "MAIN_UPGRADE" or norm == "ALT_UPGRADE" then return 2 + altOffset end
+  if norm == "MAIN_CONDITIONAL" or norm == "ALT_CONDITIONAL" then return 3 + altOffset end
+  if norm == "MAIN_OFFSPEC" or norm == "ALT_OFFSPEC"
+    or norm:find("^MAIN_OFFSPEC_") or norm:find("^ALT_OFFSPEC_") then
+    return 4 + altOffset
+  end
+  if norm == "MAIN_PVP" or norm == "ALT_PVP" then return 5 + altOffset end
   return 99
 end
 
@@ -202,8 +231,10 @@ function RollPanel:Create()
     window = nil,
     importWindow = nil,
     showAssigned = false,
-    selectedWinners = {}, -- itemId -> playerName (manual override in tied/unlisted rows)
+    selectedWinners = {}, -- itemId -> playerName (manual officer click override)
+    autoRollWinners = {}, -- itemId -> playerName (automatic roll winner, invalidated on tier change)
     tieRolls = {},        -- itemId -> { [normalizedPlayer] = { name=..., roll=... } }
+    rerollSurvivors = {}, -- itemId -> { [normalizedPlayer] = true } for active tiebreaker rounds
     activePublicRoll = nil, -- current serialized Blizzard /roll (1-100) round
     publicRollSeq = 0,
     refreshPending = false,
@@ -282,11 +313,18 @@ function RollPanel:GetPresentRankedEntries(item)
     for _, e in ipairs(all) do
       local key = NormalizeKey(e.player)
       if not self:IsListItemAwarded(blizzId, key) then
-        copy[#copy + 1] = e
+        copy[#copy + 1] = {
+          player = e.player,
+          key = key,
+          rank = e.rank or 999,
+          isAlt = ResolveIsAlt(e.player, key, e.isAlt),
+          isOffspec = e.isOffspec and true or false,
+        }
       end
     end
     table.sort(copy, function(a, b)
       if a.isAlt ~= b.isAlt then return not a.isAlt end
+      if a.isOffspec ~= b.isOffspec then return not a.isOffspec end
       if a.rank ~= b.rank then return a.rank < b.rank end
       return a.player < b.player
     end)
@@ -308,21 +346,20 @@ function RollPanel:GetPresentRankedEntries(item)
     local key = NormalizeKey(e.player)
     local liveName = key and rosterMap[key]
     if liveName and not self:IsListItemAwarded(blizzId, key) then
-      local roleOverride = db.playerRoles[key]
-      local isAlt = e.isAlt
-      if roleOverride == "ALT" then isAlt = true
-      elseif roleOverride == "MAIN" then isAlt = false end
+      local isAlt = ResolveIsAlt(liveName, key, e.isAlt)
       matched[#matched + 1] = {
         player = liveName,
         key = key,
         rank = e.rank or 999,
         isAlt = isAlt and true or false,
+        isOffspec = e.isOffspec and true or false,
       }
     end
   end
 
   table.sort(matched, function(a, b)
     if a.isAlt ~= b.isAlt then return not a.isAlt end
+    if a.isOffspec ~= b.isOffspec then return not a.isOffspec end
     if a.rank ~= b.rank then return a.rank < b.rank end
     return a.player < b.player
   end)
@@ -340,6 +377,36 @@ function RollPanel:ClassifyItem(session, item)
     return "assigned", { winner = winner }
   end
 
+  -- Gather all non-pass bidders first (resolved via Guild Rank) so a Main's
+  -- Upgrade / Conditional / Offspec bid always outranks an Alt's loot list.
+  local candidates = {}
+  local hasMainBid = false
+  local passCount, upgCount, condCount, osCount = 0, 0, 0, 0
+  for player, bid in pairs(session.bids[item.itemId] or {}) do
+    local norm = RqLoot.Protocol:NormalizeBid(bid) or bid
+    if norm and RqLoot.Protocol:IsPassLike(norm) then
+      passCount = passCount + 1
+    elseif norm then
+      local lbl = ShortBidLabel(norm)
+      if lbl == "Upgrade" then upgCount = upgCount + 1
+      elseif lbl == "Conditional" then condCount = condCount + 1
+      else osCount = osCount + 1 end
+      local key = NormalizeKey(player)
+      local isAlt = ResolveIsAlt(player, key, IsAltBid(norm))
+      if not isAlt then hasMainBid = true end
+      local roll = (session.GetBidderRoll and session:GetBidderRoll(item, player)) or nil
+      candidates[#candidates + 1] = {
+        player = player,
+        key = key,
+        bid = norm,
+        label = lbl,
+        isAlt = isAlt,
+        sort = BidPriorityRank(norm, isAlt),
+        roll = roll,
+      }
+    end
+  end
+
   local present = self:GetPresentRankedEntries(item)
   if #present > 0 then
     -- Exclude anyone who explicitly clicked Pass on this item
@@ -352,58 +419,47 @@ function RollPanel:ClassifyItem(session, item)
     end
     if #active > 0 then
       local top = active[1]
-      local topGroup = {}
-      for _, entry in ipairs(active) do
-        if entry.isAlt == top.isAlt and entry.rank == top.rank then
-          topGroup[#topGroup + 1] = entry
+      -- Only use the list section immediately if the top entry is a Main,
+      -- OR if no Main has placed a non-pass bid (so Main Upgrade/Cond/OS beats Alt List).
+      if (not top.isAlt) or (not hasMainBid) then
+        local topGroup = {}
+        for _, entry in ipairs(active) do
+          if entry.isAlt == top.isAlt and entry.isOffspec == top.isOffspec and entry.rank == top.rank then
+            topGroup[#topGroup + 1] = entry
+          else
+            break
+          end
+        end
+        if #topGroup == 1 then
+          return "unique", { winnerEntry = topGroup[1], allEntries = active }
         else
-          break
+          -- If a tiebreaker round is active, restrict to surviving players so eliminated round-1 rolls can't win.
+          local surv = self.rerollSurvivors and self.rerollSurvivors[item.itemId]
+          if surv then
+            local filtered = {}
+            for _, entry in ipairs(topGroup) do
+              local key = entry.key or NormalizeKey(entry.player)
+              if key and surv[key] then filtered[#filtered + 1] = entry end
+            end
+            if #filtered >= 1 then topGroup = filtered end
+          end
+          -- Attach any verified public /roll (1-100) captured for each tied player (no hidden random rolls).
+          self.tieRolls[item.itemId] = self.tieRolls[item.itemId] or {}
+          local itemRolls = self.tieRolls[item.itemId]
+          for _, entry in ipairs(topGroup) do
+            local key = entry.key or NormalizeKey(entry.player)
+            local rec = key and itemRolls[key]
+            local sessRoll = session.GetBidderRoll and session:GetBidderRoll(item, entry.player) or nil
+            entry.roll = (rec and rec.roll) or sessRoll or nil
+          end
+          table.sort(topGroup, function(a, b)
+            local ra, rb = a.roll or -1, b.roll or -1
+            if ra ~= rb then return ra > rb end
+            return a.player < b.player
+          end)
+          return "tied", { tiedEntries = topGroup, rank = top.rank, isAlt = top.isAlt }
         end
       end
-      if #topGroup == 1 then
-        return "unique", { winnerEntry = topGroup[1], allEntries = active }
-      else
-        -- Attach any verified public /roll (1-100) captured for each tied player (no hidden random rolls).
-        self.tieRolls[item.itemId] = self.tieRolls[item.itemId] or {}
-        local itemRolls = self.tieRolls[item.itemId]
-        for _, entry in ipairs(topGroup) do
-          local key = entry.key or NormalizeKey(entry.player)
-          local rec = key and itemRolls[key]
-          local sessRoll = session.GetBidderRoll and session:GetBidderRoll(item, entry.player) or nil
-          entry.roll = (rec and rec.roll) or sessRoll or nil
-        end
-        table.sort(topGroup, function(a, b)
-          local ra, rb = a.roll or -1, b.roll or -1
-          if ra ~= rb then return ra > rb end
-          return a.player < b.player
-        end)
-        return "tied", { tiedEntries = topGroup, rank = top.rank, isAlt = top.isAlt }
-      end
-    end
-  end
-
-  -- Unlisted item: gather all non-pass bidders with their designation + automatic roll + response stats.
-  local candidates = {}
-  local passCount, upgCount, condCount, osCount = 0, 0, 0, 0
-  for player, bid in pairs(session.bids[item.itemId] or {}) do
-    local norm = RqLoot.Protocol:NormalizeBid(bid) or bid
-    if norm and RqLoot.Protocol:IsPassLike(norm) then
-      passCount = passCount + 1
-    elseif norm then
-      local lbl = ShortBidLabel(norm)
-      if lbl == "Upgrade" then upgCount = upgCount + 1
-      elseif lbl == "Conditional" then condCount = condCount + 1
-      else osCount = osCount + 1 end
-      local roll = (session.GetBidderRoll and session:GetBidderRoll(item, player)) or nil
-      candidates[#candidates + 1] = {
-        player = player,
-        key = NormalizeKey(player),
-        bid = norm,
-        label = lbl,
-        isAlt = IsAltBid(norm),
-        sort = BidPriorityRank(norm),
-        roll = roll,
-      }
     end
   end
   table.sort(candidates, function(a, b)
@@ -564,7 +620,8 @@ function RollPanel:FinishActivePublicRoll()
   local itemLink = active.itemLink or ("Item #" .. tostring(active.itemId))
   if #winners == 1 then
     local w = winners[1]
-    self.selectedWinners[active.itemId] = w.player
+    self.autoRollWinners = self.autoRollWinners or {}
+    self.autoRollWinners[active.itemId] = w.player
     local others = {}
     for i = 2, #entries do
       others[#others + 1] = string.format("%s %d", DisplayName(entries[i].player), entries[i].roll)
@@ -591,6 +648,55 @@ function RollPanel:FinishActivePublicRoll()
     end
   end
 
+  self:ScheduleRefresh()
+end
+
+function RollPanel:OnItemReopened(item, prevWinner)
+  if not item then return end
+  local db = AccountDB()
+  local blizzId = ResolveBlizzardItemId(item)
+  local wKey = prevWinner and NormalizeKey(prevWinner) or nil
+  if blizzId and wKey and db.awardedListEntries and db.awardedListEntries[blizzId] then
+    db.awardedListEntries[blizzId][wKey] = nil
+  end
+  if db.sessionLootLog and wKey then
+    for i = #db.sessionLootLog, 1, -1 do
+      local e = db.sessionLootLog[i]
+      local sameDrop = (e.sessionItemId ~= nil and item.itemId ~= nil)
+        and (e.sessionItemId == item.itemId)
+        or (e.sessionItemId == nil and (not blizzId or tonumber(e.itemId) == blizzId))
+      if e and NormalizeKey(e.winner) == wKey and sameDrop then
+        table.remove(db.sessionLootLog, i)
+        break
+      end
+    end
+  end
+  self.selectedWinners[item.itemId] = nil
+  if self.autoRollWinners then self.autoRollWinners[item.itemId] = nil end
+  if self.rerollSurvivors then self.rerollSurvivors[item.itemId] = nil end
+  if self.activePublicRoll and self.activePublicRoll.itemId == item.itemId then
+    self.activePublicRoll = nil
+  end
+  self:ScheduleRefresh()
+end
+
+function RollPanel:OnSessionCleared()
+  self.selectedWinners = {}
+  self.autoRollWinners = {}
+  self.tieRolls = {}
+  self.rerollSurvivors = {}
+  self.activePublicRoll = nil
+  local db = AccountDB()
+  db.awardedListEntries = {}
+end
+
+function RollPanel:CancelActivePublicRoll(silent)
+  if not self.activePublicRoll then return end
+  local link = self.activePublicRoll.itemLink or "item"
+  self.activePublicRoll = nil
+  if not silent then
+    RqLoot:Info("Cancelled pending public roll for " .. link .. ".")
+  end
   self:ScheduleRefresh()
 end
 
@@ -872,19 +978,19 @@ function RollPanel:ImportRankedListText(text)
           if not skipRow then
             local pName = strtrim_local(cols[colPlayer or 1] or "")
             local idRaw = cols[colItemId or 2]
-            local rankRaw = colRank and cols[colRank] or (not sawHeader and cols[3] or "1")
+            local rankRaw = colRank and cols[colRank] or (not sawHeader and cols[3] or nil)
             local roleRaw = colRole and cols[colRole] or (not sawHeader and cols[4] or nil)
             local isAltRaw = colIsAlt and strtrim_local(cols[colIsAlt] or "") or ""
             local offspecRaw = colOffspec and strtrim_local(cols[colOffspec] or "") or ""
 
             local itemId = tonumber(tostring(idRaw or ""):match("(%d+)"))
-            local rank = tonumber(tostring(rankRaw or ""):match("(%d+)")) or 1
-            if pName ~= "" and itemId and itemId > 0 then
+            local rankStr = strtrim_local(tostring(rankRaw or ""))
+            local rank = rankStr:match("^%d+$") and tonumber(rankStr) or nil
+            local isOffspec = (offspecRaw == "1" or string.lower(offspecRaw) == "true" or string.lower(offspecRaw) == "yes")
+            if pName ~= "" and itemId and itemId > 0 and rank and rank > 0 then
               local pKey = NormalizeKey(pName)
               local isAlt = false
               if isAltRaw == "1" or string.lower(isAltRaw) == "true" or string.lower(isAltRaw) == "yes" then
-                isAlt = true
-              elseif offspecRaw == "1" or string.lower(offspecRaw) == "true" then
                 isAlt = true
               elseif roleRaw and type(roleRaw) == "string" then
                 local rl = string.lower(roleRaw)
@@ -894,13 +1000,26 @@ function RollPanel:ImportRankedListText(text)
                 playerSet[pKey] = true
                 playerRoles[pKey] = isAlt and "ALT" or "MAIN"
                 lists[itemId] = lists[itemId] or {}
-                lists[itemId][#lists[itemId] + 1] = {
-                  player = pName,
-                  key = pKey,
-                  rank = rank,
-                  isAlt = isAlt,
-                }
-                entryCount = entryCount + 1
+                local existingIdx = nil
+                for idx, ex in ipairs(lists[itemId]) do
+                  if ex.key == pKey then existingIdx = idx break end
+                end
+                if existingIdx then
+                  local ex = lists[itemId][existingIdx]
+                  if rank < ex.rank then
+                    ex.rank = rank
+                    ex.isOffspec = isOffspec
+                  end
+                else
+                  lists[itemId][#lists[itemId] + 1] = {
+                    player = pName,
+                    key = pKey,
+                    rank = rank,
+                    isAlt = isAlt,
+                    isOffspec = isOffspec,
+                  }
+                  entryCount = entryCount + 1
+                end
               end
             end
           end
@@ -925,7 +1044,7 @@ function RollPanel:ImportRankedListText(text)
 
   local db = AccountDB()
   db.rankedLists = lists
-  db.awardedListEntries = {}
+  db.awardedListEntries = db.awardedListEntries or {}
   for k, v in pairs(playerRoles) do db.playerRoles[k] = v end
   db.rankedListMeta = {
     playerCount = playerCount,
@@ -956,7 +1075,7 @@ function RollPanel:ClearRankedLists()
   self:ScheduleRefresh()
 end
 
-function RollPanel:RecordAwardLog(item, winner, tag)
+function RollPanel:RecordAwardLog(item, winner, tag, isOffspec)
   if not item or not winner then return end
   local db = AccountDB()
   db.sessionLootLog = db.sessionLootLog or {}
@@ -973,8 +1092,10 @@ function RollPanel:RecordAwardLog(item, winner, tag)
     date = date and date("%Y-%m-%d %H:%M:%S") or "",
     item = itemName or "Item",
     itemId = itemId,
+    sessionItemId = item.itemId,
     winner = DisplayName(winner),
     tag = (tag and tag ~= "") and tag or "Awarded",
+    isOffspec = (isOffspec ~= nil) and (isOffspec and true or false) or nil,
   }
 end
 
@@ -1023,23 +1144,29 @@ function RollPanel:BuildLootLogTmbCsv()
   for _, e in ipairs(entries) do
     local tag = tostring(e.tag or "Awarded")
     local lowerTag = string.lower(tag)
-    local isOffspec = (lowerTag:find("offspec") or (" " .. lowerTag .. " "):find("[^%a]os[^%a]")) and "1" or "0"
-    local note = tag:sub(1, 140)
-    local resp = lowerTag:find("disenchant") and "Disenchant" or note
-    local itemId = tonumber(e.itemId)
-    if not itemId and type(e.item) == "string" then
-      itemId = tonumber(e.item:match("item:(%d+)"))
+    if not lowerTag:find("disenchant") then
+      local isOffspec
+      if e.isOffspec ~= nil then
+        isOffspec = e.isOffspec and "1" or "0"
+      else
+        isOffspec = (lowerTag:find("offspec") or (" " .. lowerTag .. " "):find("[^%a]os[^%a]")) and "1" or "0"
+      end
+      local note = tag:sub(1, 140)
+      local itemId = tonumber(e.itemId)
+      if not itemId and type(e.item) == "string" then
+        itemId = tonumber(e.item:match("item:(%d+)"))
+      end
+      local itemDate = (e.date and e.date ~= "") and e.date or (date and date("%Y-%m-%d %H:%M:%S") or "")
+      lines[#lines + 1] = table.concat({
+        CsvEscape(e.winner or ""),
+        CsvEscape(itemId or ""),
+        CsvEscape(PlainItemName(e.item)),
+        CsvEscape(itemDate),
+        isOffspec,
+        CsvEscape(note),
+        CsvEscape(note),
+      }, ",")
     end
-    local itemDate = (e.date and e.date ~= "") and e.date or (date and date("%Y-%m-%d %H:%M:%S") or "")
-    lines[#lines + 1] = table.concat({
-      CsvEscape(e.winner or ""),
-      CsvEscape(itemId or ""),
-      CsvEscape(PlainItemName(e.item)),
-      CsvEscape(itemDate),
-      isOffspec,
-      CsvEscape(resp),
-      CsvEscape(note),
-    }, ",")
   end
   return table.concat(lines, "\n")
 end
@@ -1206,7 +1333,7 @@ function RollPanel:RefreshLootLogWindow()
   end
 end
 
-function RollPanel:AwardAndAnnounce(item, winner, extraTag, otherRollsText, isRandom)
+function RollPanel:AwardAndAnnounce(item, winner, extraTag, otherRollsText, isRandom, isOffspec)
   local session = self:GetSession()
   if not session or not item or not winner then return end
   if not session:IsWritable() then
@@ -1223,8 +1350,13 @@ function RollPanel:AwardAndAnnounce(item, winner, extraTag, otherRollsText, isRa
     msg = string.format("%s -> %s", itemLink, winnerShort)
   end
   RqLoot.master:AssignItem(item, winner, isRandom and true or false)
+  if self.activePublicRoll and self.activePublicRoll.itemId == item.itemId then
+    self.activePublicRoll = nil
+  end
+  self.selectedWinners[item.itemId] = nil
+  if self.rerollSurvivors then self.rerollSurvivors[item.itemId] = nil end
   self:MarkListItemAwarded(item, winner)
-  self:RecordAwardLog(item, winner, extraTag)
+  self:RecordAwardLog(item, winner, extraTag, isOffspec)
   if otherRollsText and otherRollsText ~= "" then
     local suffix = " -- Other rolls: " .. otherRollsText
     if #msg + #suffix <= MAX_CHAT_MESSAGE_LENGTH then
@@ -1329,7 +1461,7 @@ function RollPanel:ConfirmAllUnique()
         local roleTag = w.isAlt and "Alt " or ""
         local logTag = string.format("%sList #%d", roleTag, w.rank)
         self:MarkListItemAwarded(item, w.player)
-        self:RecordAwardLog(item, w.player, logTag)
+        self:RecordAwardLog(item, w.player, logTag, w.isOffspec)
         parts[#parts + 1] = string.format("%s -> %s (%s)",
           item.link or item.name or "Item", DisplayName(w.player), logTag)
       end
@@ -1345,10 +1477,21 @@ end
 
 function RollPanel:RerollTieItem(item, data)
   if not item or not data or not data.tiedEntries then return end
-  local targets = data.tiedEntries
+  self.rerollSurvivors = self.rerollSurvivors or {}
+  local surv = self.rerollSurvivors[item.itemId]
+  local pool = {}
+  if surv then
+    for _, e in ipairs(data.tiedEntries) do
+      local k = e.key or NormalizeKey(e.player)
+      if k and surv[k] then pool[#pool + 1] = e end
+    end
+  end
+  if #pool < 2 then pool = data.tiedEntries end
+
+  local targets = pool
   local topRoll = nil
   local allRolled = true
-  for _, e in ipairs(targets) do
+  for _, e in ipairs(pool) do
     if e.roll == nil then
       allRolled = false
     elseif topRoll == nil or e.roll > topRoll then
@@ -1357,37 +1500,56 @@ function RollPanel:RerollTieItem(item, data)
   end
   if allRolled and topRoll ~= nil then
     local tiedTop = {}
-    for _, e in ipairs(targets) do
+    for _, e in ipairs(pool) do
       if e.roll == topRoll then tiedTop[#tiedTop + 1] = e end
     end
     if #tiedTop >= 2 then
       targets = tiedTop
     end
   end
+  local newSurv = {}
+  for _, e in ipairs(targets) do
+    local k = e.key or NormalizeKey(e.player)
+    if k then newSurv[k] = true end
+  end
+  self.rerollSurvivors[item.itemId] = newSurv
   local label = string.format("%sList #%d", data.isAlt and "Alt " or "", data.rank or 0)
   self:StartPublicRoll(item, "list_tie", targets, label)
 end
 
 function RollPanel:RerollUnlistedTie(item, cands)
   if not item or not cands or #cands < 2 then return end
+  self.rerollSurvivors = self.rerollSurvivors or {}
+  local surv = self.rerollSurvivors[item.itemId]
   local topSort = cands[1].sort
   local topTier = {}
-  local topRoll = nil
-  local allRolled = true
   for _, c in ipairs(cands) do
     if c.sort == topSort then
       topTier[#topTier + 1] = c
-      if c.roll == nil then
-        allRolled = false
-      elseif topRoll == nil or c.roll > topRoll then
-        topRoll = c.roll
-      end
     end
   end
-  local targets = topTier
+  local pool = {}
+  if surv then
+    for _, c in ipairs(topTier) do
+      local k = c.key or NormalizeKey(c.player)
+      if k and surv[k] then pool[#pool + 1] = c end
+    end
+  end
+  if #pool < 2 then pool = topTier end
+
+  local topRoll = nil
+  local allRolled = true
+  for _, c in ipairs(pool) do
+    if c.roll == nil then
+      allRolled = false
+    elseif topRoll == nil or c.roll > topRoll then
+      topRoll = c.roll
+    end
+  end
+  local targets = pool
   if allRolled and topRoll ~= nil then
     local tiedTop = {}
-    for _, c in ipairs(topTier) do
+    for _, c in ipairs(pool) do
       if c.roll == topRoll then tiedTop[#tiedTop + 1] = c end
     end
     if #tiedTop >= 2 then
@@ -1398,6 +1560,12 @@ function RollPanel:RerollUnlistedTie(item, cands)
     RqLoot:Info("Only one bidder is in the top tier for " .. (item.link or item.name or "item") .. " — ready to Award & Announce.")
     return
   end
+  local newSurv = {}
+  for _, c in ipairs(targets) do
+    local k = c.key or NormalizeKey(c.player)
+    if k then newSurv[k] = true end
+  end
+  self.rerollSurvivors[item.itemId] = newSurv
   local tierLabel = (targets[1].isAlt and "Alt " or "") .. (targets[1].label or "Upgrade")
   self:StartPublicRoll(item, "unlisted", targets, tierLabel)
 end
@@ -1922,6 +2090,9 @@ function RollPanel:RefreshSideStrip(session, entries)
     local sr, sg, sb = col[1], col[2], col[3]
     btn:SetScript("OnClick", function(_, mouseButton)
       if mouseButton == "RightButton" and session and session:IsWritable() and session.RemoveItem then
+        if self.activePublicRoll and self.activePublicRoll.itemId == itemRef.itemId then
+          self.activePublicRoll = nil
+        end
         session:RemoveItem(itemRef)
         self:Refresh()
       end
@@ -2082,9 +2253,18 @@ function RollPanel:Refresh()
         textColor = T.COLORS.unique,
       })
       btn:SetPoint("RIGHT", -10, 0)
-      btn:SetScript("OnClick", function()
-        local tag = (w.isAlt and "Alt " or "") .. "List #" .. tostring(w.rank)
-        self:AwardAndAnnounce(item, w.player, tag, nil, false)
+      btn:SetScript("OnClick", function(button)
+        if item:GetWinner() then return end
+        local liveCat, liveData = self:ClassifyItem(session, item)
+        local liveWinner = liveCat == "unique" and liveData and liveData.winnerEntry
+        if not liveWinner or not RqLoot.Identity:IsSamePlayer(liveWinner.player, w.player) then
+          RqLoot:Info("Winner changed — panel refreshed. Please confirm again.")
+          self:Refresh()
+          return
+        end
+        button:Disable()
+        local tag = (liveWinner.isAlt and "Alt " or "") .. "List #" .. tostring(liveWinner.rank)
+        self:AwardAndAnnounce(item, liveWinner.player, tag, nil, false, liveWinner.isOffspec)
       end)
 
       y = y + 46
@@ -2095,7 +2275,7 @@ function RollPanel:Refresh()
 
   -- 2. Tied Ranked-List Roll-Off
   local hdr2
-  hdr2, y = CreateSectionHeader(content, y, "On List — Tied Roll-Off", "Auto-rolled 1–100 (Reroll Tie available)", #tiedList,
+  hdr2, y = CreateSectionHeader(content, y, "On List — Tied Roll-Off", "Public /roll 1–100 (click Roll Item)", #tiedList,
     T.COLORS.tied[1], T.COLORS.tied[2], T.COLORS.tied[3])
   self:TrackFrame(hdr2)
 
@@ -2172,14 +2352,35 @@ function RollPanel:Refresh()
         textColor = T.COLORS.unique,
       })
       awardBtn:SetPoint("TOPRIGHT", -10, -8)
-      awardBtn:SetScript("OnClick", function()
-        local winnerName = self.selectedWinners[item.itemId] or (tied[1] and tied[1].player)
-        local winRoll = nil
+      awardBtn:SetScript("OnClick", function(button)
+        if item:GetWinner() then return end
+        local manualPick = self.selectedWinners[item.itemId]
+        local winEntry = nil
+        if manualPick then
+          for _, e in ipairs(tied) do
+            if RqLoot.Identity:IsSamePlayer(manualPick, e.player) then winEntry = e break end
+          end
+          if not winEntry then
+            self.selectedWinners[item.itemId] = nil
+          end
+        end
+        if not winEntry then
+          -- Require either all contenders to have rolled or an explicit manual click on a tie.
+          local allRolled = true
+          for _, e in ipairs(tied) do if e.roll == nil then allRolled = false break end end
+          if not allRolled and #tied >= 2 then
+            RqLoot:Info("Wait for all rolls, cancel the round, or click a player's name to award manually.")
+            return
+          end
+          winEntry = tied[1]
+        end
+        if not winEntry then return end
+        button:Disable()
+        local winnerName = winEntry.player
+        local winRoll = winEntry.roll
         local others = {}
         for _, e in ipairs(tied) do
-          if RqLoot.Identity:IsSamePlayer(winnerName, e.player) then
-            winRoll = e.roll
-          else
+          if not RqLoot.Identity:IsSamePlayer(winnerName, e.player) then
             others[#others + 1] = string.format("%s %s", DisplayName(e.player), e.roll and tostring(e.roll) or "no roll")
           end
         end
@@ -2188,19 +2389,25 @@ function RollPanel:Refresh()
           data.rank or 0,
           winRoll and (", Roll: " .. winRoll) or "")
         local otherStr = #others > 0 and table.concat(others, ", ") or nil
-        self:AwardAndAnnounce(item, winnerName, tag, otherStr, false)
+        self:AwardAndAnnounce(item, winnerName, tag, otherStr, false, winEntry.isOffspec)
       end)
 
       local s2Rolled, s2Total = self:GetActiveRollProgress(item.itemId)
       local s2HasMissing = false
       for _, e in ipairs(tied) do if e.roll == nil then s2HasMissing = true break end end
-      local s2BtnText = (s2Rolled and string.format("Rolling %d/%d", s2Rolled, s2Total)) or (s2HasMissing and "Roll Item") or "Reroll Tie"
+      local s2BtnText = (s2Rolled and string.format("Cancel %d/%d", s2Rolled, s2Total)) or (s2HasMissing and "Roll Item") or "Reroll Tie"
       local rerollBtn = T:CreateFlatButton(row, s2BtnText, 92, 24, {
-        border = { 0.98, 0.78, 0.22, 0.70 },
-        textColor = T.COLORS.tied,
+        border = s2Rolled and { 0.90, 0.35, 0.35, 0.80 } or { 0.98, 0.78, 0.22, 0.70 },
+        textColor = s2Rolled and { 1.0, 0.55, 0.55, 1.0 } or T.COLORS.tied,
       })
       rerollBtn:SetPoint("RIGHT", awardBtn, "LEFT", -6, 0)
-      rerollBtn:SetScript("OnClick", function() self:RerollTieItem(item, data) end)
+      rerollBtn:SetScript("OnClick", function()
+        if self.activePublicRoll and self.activePublicRoll.itemId == item.itemId then
+          self:CancelActivePublicRoll()
+        else
+          self:RerollTieItem(item, data)
+        end
+      end)
       rerollBtn:SetTooltipHandlers(function(button)
         GameTooltip:SetOwner(button, "ANCHOR_TOP")
         GameTooltip:SetText("Public /roll for Tied List Item", 1, 0.82, 0)
@@ -2267,7 +2474,12 @@ function RollPanel:Refresh()
         local waiting = T:CreateFontString(row, 11, passCount > 0 and T.COLORS.tied or T.COLORS.textDim, "", "LEFT")
         waiting:SetPoint("TOPLEFT", 48, -40)
         if passCount > 0 then
-          waiting:SetText(string.format("%d bidder(s) passed — ready to disenchant.", passCount))
+          local pendingCount = math.max(0, (d.groupSize or 1) - (d.totalResp or passCount))
+          if pendingCount > 0 then
+            waiting:SetText(string.format("No bids yet · %d passed · %d pending", passCount, pendingCount))
+          else
+            waiting:SetText(string.format("All %d bidder(s) passed — ready to disenchant.", passCount))
+          end
         else
           waiting:SetText("Waiting for raiders to select Upgrade / Conditional / Offspec / Pass...")
         end
@@ -2327,15 +2539,54 @@ function RollPanel:Refresh()
           textColor = T.COLORS.unique,
         })
         awardBtn:SetPoint("TOPRIGHT", -10, -8)
-        awardBtn:SetScript("OnClick", function()
-          local winnerName = self.selectedWinners[item.itemId] or cands[1].player
-          local winCand = cands[1]
-          for _, c in ipairs(cands) do
-            if RqLoot.Identity:IsSamePlayer(winnerName, c.player) then
-              winCand = c
-              break
+        awardBtn:SetScript("OnClick", function(button)
+          if item:GetWinner() then return end
+          local topSort = cands[1] and cands[1].sort
+          local manualPick = self.selectedWinners[item.itemId]
+          local winCand = nil
+          if manualPick then
+            for _, c in ipairs(cands) do
+              if RqLoot.Identity:IsSamePlayer(manualPick, c.player) then
+                winCand = c
+                break
+              end
+            end
+            if not winCand then
+              self.selectedWinners[item.itemId] = nil
             end
           end
+          if not winCand then
+            local autoPick = self.autoRollWinners and self.autoRollWinners[item.itemId]
+            if autoPick then
+              for _, c in ipairs(cands) do
+                if c.sort == topSort and RqLoot.Identity:IsSamePlayer(autoPick, c.player) then
+                  winCand = c
+                  break
+                end
+              end
+              if not winCand and self.autoRollWinners then
+                self.autoRollWinners[item.itemId] = nil
+              end
+            end
+          end
+          if not winCand then
+            local topTier = {}
+            local allRolled = true
+            for _, c in ipairs(cands) do
+              if c.sort == topSort then
+                topTier[#topTier + 1] = c
+                if c.roll == nil then allRolled = false end
+              end
+            end
+            if #topTier >= 2 and not allRolled then
+              RqLoot:Info("Click Roll Item, wait for all rolls, or click a player's name to award manually.")
+              return
+            end
+            winCand = cands[1]
+          end
+          if not winCand then return end
+          button:Disable()
+          local winnerName = winCand.player
           local others = {}
           for _, c in ipairs(cands) do
             if not RqLoot.Identity:IsSamePlayer(winnerName, c.player) then
@@ -2351,7 +2602,8 @@ function RollPanel:Refresh()
             winCand.label,
             winCand.roll and (", Roll: " .. winCand.roll) or "")
           local otherStr = #others > 0 and table.concat(others, ", ") or nil
-          self:AwardAndAnnounce(item, winnerName, tag, otherStr, false)
+          local isOS = (winCand.label == "Offspec")
+          self:AwardAndAnnounce(item, winnerName, tag, otherStr, false, isOS)
         end)
 
         if #cands >= 2 then
@@ -2365,13 +2617,19 @@ function RollPanel:Refresh()
             end
           end
           if s3TopCount >= 2 then
-            local s3BtnText = (s3Rolled and string.format("Rolling %d/%d", s3Rolled, s3Total)) or (s3Missing and "Roll Item") or "Reroll Tie"
+            local s3BtnText = (s3Rolled and string.format("Cancel %d/%d", s3Rolled, s3Total)) or (s3Missing and "Roll Item") or "Reroll Tie"
             local rerollBtn = T:CreateFlatButton(row, s3BtnText, 92, 24, {
-              border = { 0.98, 0.78, 0.22, 0.70 },
-              textColor = T.COLORS.tied,
+              border = s3Rolled and { 0.90, 0.35, 0.35, 0.80 } or { 0.98, 0.78, 0.22, 0.70 },
+              textColor = s3Rolled and { 1.0, 0.55, 0.55, 1.0 } or T.COLORS.tied,
             })
             rerollBtn:SetPoint("RIGHT", awardBtn, "LEFT", -6, 0)
-            rerollBtn:SetScript("OnClick", function() self:RerollUnlistedTie(item, cands) end)
+            rerollBtn:SetScript("OnClick", function()
+              if self.activePublicRoll and self.activePublicRoll.itemId == item.itemId then
+                self:CancelActivePublicRoll()
+              else
+                self:RerollUnlistedTie(item, cands)
+              end
+            end)
             rerollBtn:SetTooltipHandlers(function(button)
               GameTooltip:SetOwner(button, "ANCHOR_TOP")
               GameTooltip:SetText("Public /roll for Top Bidders", 1, 0.82, 0)

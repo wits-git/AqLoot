@@ -3103,8 +3103,9 @@ function Client:OnProtocolPublicRollRequest(sender, envelope)
   if type(payload) ~= "table" then return end
 
   local session = (envelope.sessionId and self.GetSessionById and self:GetSessionById(envelope.sessionId)) or self.activeSession
+  if not session then return end
   -- Only trust roll requests from the session owner when owner identity is known and comparable.
-  if session and sender then
+  if sender then
     local ownerGuid = session.ownerGuid
     local ownerName = session.ownerName
     if not ownerName and session.owner and not tostring(session.owner):match("^Player%-") then

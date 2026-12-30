@@ -2,15 +2,15 @@
 
 **Built by Wit, forked off RqLoot** (originally by iko, Rq, and Bluephobia).
 
-AntiquityLoot is a streamlined World of Warcraft loot distribution addon designed for guilds running **ranked wishlists** (such as ThatsMyBiS) alongside fast **parallel bidding and auto-rolls**.
+AntiquityLoot is a streamlined World of Warcraft loot distribution addon designed for guilds running **ranked wishlists** (such as ThatsMyBiS) alongside fast **parallel bidding and public `/roll` tracking**.
 
 ## Key Features
 
 ### Parallel Roll Panel (`/aqpanel` or `/aqlp`)
 Restricted to the Raid Leader, Raid Assistants, and Master Looter (always accessible solo for testing). Handles an entire raid night from a single window:
 - **1. On List — Ready to Assign:** Automatically highlights the unique highest-ranked present raider with one-click **Confirm & Announce** or batch **Confirm All Ready**.
-- **2. On List — Tied Roll-Off:** Automatically generates and locks a `1–100` roll for tied ranked-list players, with a **Reroll Tie** button and **Award & Announce** (posting winning and losing rolls to raid chat).
-- **3. Not on List — Parallel Bids & Auto-Rolls:** Collects raider bids (`Upgrade > Conditional > Offspec`) with locked `1–100` rolls, live response counters (`X/Y responded`), **Reroll Tie**, and a **Disenchant** picker when all bidders pass.
+- **2. On List — Tied Roll-Off:** Click **Roll Item** to announce the tied ranked-list players in raid/party chat and trigger a public server-side `/roll (1–100)`, with **Reroll Tie** and **Award & Announce**.
+- **3. Not on List — Parallel Bids & Public Rolls:** Collects raider bids (`Main > Alt`: `List > Upgrade > Conditional > Offspec`), live response counters (`X/Y responded`), **Roll Item** to trigger public `/roll (1–100)`, **Reroll Tie**, and a **Disenchant** picker.
 - **Single-Panel Controls:** **Add All** tradeable drops, **Alt + Left-Click** bag items directly into the panel, **Send Loot for Bids**, **Trade (N)** queue shortcut, **Show Assigned** toggle, and **Clear Session**.
 - **Left-Side Icon Strip:** Live color-bordered item icons (green = ready, gold = tied, blue = unlisted, grey = assigned) with full tooltips and **right-click to remove** individual items.
 - **Guild Ranks & `[Pug]` Tags:** Displays each raider's live guild rank from the guild roster (or `[Pug]` if unguilded).
@@ -24,7 +24,7 @@ Restricted to the Raid Leader, Raid Assistants, and Master Looter (always access
 ### Streamlined Raider Client (`/aql`)
 - Three clean choice buttons: **Upgrade**, **Conditional**, and **Offspec**, plus **Pass** and **Note**.
 - Ranked-list drops automatically grey out the choice buttons with a `List #N` / `Tied #N` badge so raiders immediately see why they can't bid.
-- Each player's first non-pass click locks a single `1–100` roll per item to prevent roll fishing.
+- When the Loot Master clicks **Roll Item**, eligible players automatically execute a public server-side `/roll (1–100)`, and the first valid roll per round is locked to prevent roll fishing.
 
 ### Modern Flat UI
 - Cohesive dark-slate and teal theme across `/aqpanel`, `/aql`, `/aqlm`, the Trade Queue, and popups.
