@@ -1,9 +1,9 @@
-local RqLoot = LibStub("AceAddon-3.0"):GetAddon("RqLoot")
+local AQLoot = LibStub("AceAddon-3.0"):GetAddon("AQLoot")
 local CandyBar = LibStub("LibCandyBar-3.0")
 
 local TradeTimers = {}
 TradeTimers.__index = TradeTimers
-RqLoot.TradeTimers = TradeTimers
+AQLoot.TradeTimers = TradeTimers
 
 -- Lua APIs
 local pairs, ipairs, table, math, string, setmetatable, wipe, type, tostring =
@@ -23,7 +23,7 @@ local GetContainerItemLink = C_Container.GetContainerItemLink
 local FIRST_BAG = Enum.BagIndex.Backpack
 local LAST_BAG = Enum.BagIndex.ReagentBag
 
-local WINDOW_NAME = "RqLootTradeTimers"
+local WINDOW_NAME = "AQLootTradeTimers"
 local BAR_TEXTURE = "Interface/AddOns/AntiquityLoot/Assets/Textures/timer-bar"
 local HEADER_HEIGHT = 20
 local ROW_HEIGHT = 16
@@ -101,7 +101,7 @@ end
 -- O(items in the session) per row layout, which only runs on row
 -- build/resize/award, never per tick.
 local function FindWinnerName(itemGUID)
-  local session = RqLoot.master and RqLoot.master.ownSession
+  local session = AQLoot.master and AQLoot.master.ownSession
   if not session or not itemGUID then return nil end
   for _, item in pairs(session.items) do
     if item.guid == itemGUID then
@@ -119,14 +119,14 @@ function TradeTimers:Create()
     colorTicker = nil,
     ready = true,
     rowsShown = 0,
-    maxVisibleRows = math.max(1, math.floor(RqLoot:GetPref("TradeTimersMaxRows", 5))),
+    maxVisibleRows = math.max(1, math.floor(AQLoot:GetPref("TradeTimersMaxRows", 5))),
     resizing = false,
-    userHidden = RqLoot:GetPref("TradeTimersHidden", true) and true or false,
-    minimized = RqLoot:GetPref("TradeTimersMinimized", false) and true or false,
+    userHidden = AQLoot:GetPref("TradeTimersHidden", true) and true or false,
+    minimized = AQLoot:GetPref("TradeTimersMinimized", false) and true or false,
   }
   setmetatable(module, TradeTimers)
 
-  -- Private frame so we never overwrite RqLoot AceEvent handlers
+  -- Private frame so we never overwrite AQLoot AceEvent handlers
   local eventFrame = CreateFrame("Frame")
   eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
   eventFrame:RegisterEvent("BAG_UPDATE")
@@ -158,20 +158,20 @@ function TradeTimers:Create()
     end
   end)
 
-  -- An award in RqLoot Master doesn't touch bags, so it never trips
+  -- An award in AQLoot Master doesn't touch bags, so it never trips
   -- Process()'s BAG_UPDATE-driven rescan -- without this, an already-visible
   -- row's winner name would only ever catch up the next time something else
   -- happens to shuffle the master's bags. Relayout (not a full Refresh) is
   -- enough: the set of tradeable items hasn't changed, only who a row's
   -- FindWinnerName lookup now resolves to.
-  if RqLoot.master and RqLoot.master.ownSession then
-    RqLoot.master.ownSession:RegisterCallback(RqLoot.MESSAGE.ON_CHANGE, function()
+  if AQLoot.master and AQLoot.master.ownSession then
+    AQLoot.master.ownSession:RegisterCallback(AQLoot.MESSAGE.ON_CHANGE, function()
       module:RelayoutRowNames()
     end)
   end
 
   -- Do not rely solely on PLAYER_ENTERING_WORLD; it may already have fired
-  -- if RqLoot is enabled or reloaded after login.
+  -- if AQLoot is enabled or reloaded after login.
   module:ScheduleScan(2)
   C_Timer.After(5, function()
     module:Process()
@@ -217,7 +217,7 @@ function TradeTimers:Process()
 
   -- Gargul already owns a proven, event-driven state table on this client.
   -- Consume it directly when populated: no duplicate tooltip scan and no
-  -- opportunity for RqLoot's parser to disagree with Gargul.
+  -- opportunity for AQLoot's parser to disagree with Gargul.
   if type(gargulState) == "table" and next(gargulState) then
     local now = GetServerTime()
     for itemGUID, source in pairs(gargulState) do
@@ -253,7 +253,7 @@ function TradeTimers:Process()
           if gargul and type(gargul.inventoryItemTradeTimeRemaining) == "function" then
             timeRemaining = gargul:inventoryItemTradeTimeRemaining(bag, slot)
           else
-            timeRemaining = RqLoot.Item.GetContainerTradeTimeRemaining(bag, slot)
+            timeRemaining = AQLoot.Item.GetContainerTradeTimeRemaining(bag, slot)
           end
 
           if timeRemaining and timeRemaining > 0 and timeRemaining ~= 18000 then
@@ -279,7 +279,7 @@ function TradeTimers:Process()
   -- Self-cleaning: a per-drop hide is keyed by itemGUID, which stops
   -- existing once the trade timer expires (bags stop reporting it), so
   -- prune here rather than letting the pref grow unbounded.
-  local hiddenGUIDs = RqLoot:GetPref("TradeTimersHiddenGUIDs")
+  local hiddenGUIDs = AQLoot:GetPref("TradeTimersHiddenGUIDs")
   if type(hiddenGUIDs) == "table" then
     local prunedAny = false
     for itemGUID in pairs(hiddenGUIDs) do
@@ -289,7 +289,7 @@ function TradeTimers:Process()
       end
     end
     if prunedAny then
-      RqLoot:SetPref("TradeTimersHiddenGUIDs", hiddenGUIDs)
+      AQLoot:SetPref("TradeTimersHiddenGUIDs", hiddenGUIDs)
     end
   end
 
@@ -327,7 +327,7 @@ function TradeTimers:EnsureWindow()
   end
 
   local window = CreateFrame("Frame", WINDOW_NAME, UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-  window:SetSize(RqLoot:GetPref("TradeTimersWidth", 250), HEADER_HEIGHT + (self.maxVisibleRows * ROW_HEIGHT) + BOTTOM_MARGIN)
+  window:SetSize(AQLoot:GetPref("TradeTimersWidth", 250), HEADER_HEIGHT + (self.maxVisibleRows * ROW_HEIGHT) + BOTTOM_MARGIN)
   window:SetFrameStrata("MEDIUM")
   window:SetClampedToScreen(true)
   window:SetMovable(true)
@@ -350,8 +350,8 @@ function TradeTimers:EnsureWindow()
     -- multiply by the frame's own current scale to get a true absolute
     -- pixel value safe to store and later divide back out on restore.
     local scale = frame:GetScale() or 1
-    RqLoot:SetPref("TradeTimersX", math.floor(frame:GetLeft() * scale + 0.5))
-    RqLoot:SetPref("TradeTimersY", math.floor(frame:GetBottom() * scale + 0.5))
+    AQLoot:SetPref("TradeTimersX", math.floor(frame:GetLeft() * scale + 0.5))
+    AQLoot:SetPref("TradeTimersY", math.floor(frame:GetBottom() * scale + 0.5))
   end)
   window:SetScript("OnSizeChanged", function(frame)
     if not self.resizing then return end
@@ -450,8 +450,8 @@ function TradeTimers:EnsureWindow()
     GameTooltip:Hide()
   end)
   masterButton:SetScript("OnClick", function()
-    if RqLoot.master then
-      RqLoot.master:Toggle()
+    if AQLoot.master then
+      AQLoot.master:Toggle()
     end
   end)
   window.MasterButton = masterButton
@@ -545,13 +545,13 @@ function TradeTimers:EnsureWindow()
 
     local requestedRows = math.floor(((window:GetHeight() - HEADER_HEIGHT - BOTTOM_MARGIN) / ROW_HEIGHT) + 0.5)
     self.maxVisibleRows = math.max(1, math.min(40, requestedRows))
-    RqLoot:SetPref("TradeTimersMaxRows", self.maxVisibleRows)
+    AQLoot:SetPref("TradeTimersMaxRows", self.maxVisibleRows)
     -- GetWidth is a logical (unscaled) size, unaffected by SetScale the way
     -- GetLeft/GetBottom are -- only the position needs the scale multiply.
     local scale = window:GetScale() or 1
-    RqLoot:SetPref("TradeTimersWidth", math.floor(window:GetWidth() + 0.5))
-    RqLoot:SetPref("TradeTimersX", math.floor(window:GetLeft() * scale + 0.5))
-    RqLoot:SetPref("TradeTimersY", math.floor(window:GetBottom() * scale + 0.5))
+    AQLoot:SetPref("TradeTimersWidth", math.floor(window:GetWidth() + 0.5))
+    AQLoot:SetPref("TradeTimersX", math.floor(window:GetLeft() * scale + 0.5))
+    AQLoot:SetPref("TradeTimersY", math.floor(window:GetBottom() * scale + 0.5))
     -- LayoutRows, not RefreshNow -- RefreshNow's "nothing tracked -> Close()"
     -- guard would hide the window entirely just because you resized it while
     -- it happened to be empty. LayoutRows only re-applies the new
@@ -588,7 +588,7 @@ function TradeTimers:EnsureWindow()
     if bottom then bottom = bottom * oldScale end
 
     window:SetScale(newScale)
-    RqLoot:SetPref("TradeTimersScale", newScale)
+    AQLoot:SetPref("TradeTimersScale", newScale)
     if left and bottom then
       window:ClearAllPoints()
       window:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left / newScale, bottom / newScale)
@@ -606,7 +606,7 @@ function TradeTimers:EnsureWindow()
   -- GUI:AttachScaleHandler for why (EnableKeyboard(true) held open-endedly
   -- made this an always-on keyboard-focus frame, eating ordinary gameplay
   -- keystrokes any time the trade-timer window was simply on screen).
-  RqLoot.GUI:SetPropagateKeyboardInputSafe(window, true)
+  AQLoot.GUI:SetPropagateKeyboardInputSafe(window, true)
   local previousOnKeyDown = window:GetScript("OnKeyDown")
   window:SetScript("OnKeyDown", function(_, key)
     if key == "0" and IsControlKeyDown() and window:IsMouseOver() then
@@ -618,7 +618,7 @@ function TradeTimers:EnsureWindow()
 
   local previousOnEnter = window:GetScript("OnEnter")
   window:SetScript("OnEnter", function(f, ...)
-    if not RqLoot.GUI:IsKeyboardPropagationPending(f) then f:EnableKeyboard(true) end
+    if not AQLoot.GUI:IsKeyboardPropagationPending(f) then f:EnableKeyboard(true) end
     if previousOnEnter then previousOnEnter(f, ...) end
   end)
 
@@ -631,7 +631,7 @@ function TradeTimers:EnsureWindow()
   -- Scale must be restored BEFORE position, for the same reason -- restoring
   -- x/y first and changing scale afterward would shift the window away from
   -- its saved spot by the scale factor on every reload.
-  local savedScale = RqLoot:GetPref("TradeTimersScale")
+  local savedScale = AQLoot:GetPref("TradeTimersScale")
   if savedScale then
     window:SetScale(math.max(0.6, math.min(1.6, savedScale)))
   end
@@ -640,8 +640,8 @@ function TradeTimers:EnsureWindow()
   -- x/y were saved as true absolute screen pixels (see OnDragStop/the
   -- resize grip's OnMouseUp above), so divide by the current scale before
   -- handing them to SetPoint.
-  local x = RqLoot:GetPref("TradeTimersX")
-  local y = RqLoot:GetPref("TradeTimersY")
+  local x = AQLoot:GetPref("TradeTimersX")
+  local y = AQLoot:GetPref("TradeTimersY")
   if x and y then
     window:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x / currentScale, y / currentScale)
   else
@@ -695,7 +695,7 @@ function TradeTimers:SetMinimized(minimized)
   minimized = minimized and true or false
   if minimized == self.minimized then return end
   self.minimized = minimized
-  RqLoot:SetPref("TradeTimersMinimized", minimized)
+  AQLoot:SetPref("TradeTimersMinimized", minimized)
 
   local window = self:EnsureWindow()
   if window.Resize then
@@ -723,7 +723,7 @@ end
 function TradeTimers:Open()
   local window = self:EnsureWindow()
   self.userHidden = false
-  RqLoot:SetPref("TradeTimersHidden", false)
+  AQLoot:SetPref("TradeTimersHidden", false)
   self:SetWindowHeight()
   window:Show()
   if self.rowsShown and self.rowsShown > 0 then
@@ -735,7 +735,7 @@ end
 -- User dismiss (X / command): keep tracking items, just hide the frame.
 function TradeTimers:Hide()
   self.userHidden = true
-  RqLoot:SetPref("TradeTimersHidden", true)
+  AQLoot:SetPref("TradeTimersHidden", true)
   self:StopColorTicker()
   if _G[WINDOW_NAME] then
     _G[WINDOW_NAME]:Hide()
@@ -753,26 +753,26 @@ function TradeTimers:Toggle()
   -- below would hide it instead of expanding it back out.
   if self.minimized then
     self:SetMinimized(false)
-    RqLoot:Info("Loot timers shown.")
+    AQLoot:Info("Loot timers shown.")
     return
   end
 
   if self:IsShown() then
     self:Hide()
-    RqLoot:Info("Loot timers hidden. /aql timers to show again.")
+    AQLoot:Info("Loot timers hidden. /aql timers to show again.")
     return
   end
 
   self.userHidden = false
-  RqLoot:SetPref("TradeTimersHidden", false)
+  AQLoot:SetPref("TradeTimersHidden", false)
   if self.state and next(self.state) then
     self:RefreshNow()
-    RqLoot:Info("Loot timers shown.")
+    AQLoot:Info("Loot timers shown.")
   else
     local window = self:EnsureWindow()
     self:SetWindowHeight()
     window:Show()
-    RqLoot:Info("Loot timers shown (no tradable loot timers right now).")
+    AQLoot:Info("Loot timers shown (no tradable loot timers right now).")
   end
 end
 
@@ -814,12 +814,12 @@ end
 function TradeTimers:IsHidden(details)
   if not details then return false end
 
-  local hiddenGUIDs = RqLoot:GetPref("TradeTimersHiddenGUIDs")
+  local hiddenGUIDs = AQLoot:GetPref("TradeTimersHiddenGUIDs")
   if type(hiddenGUIDs) == "table" and details.itemGUID and hiddenGUIDs[details.itemGUID] then
     return true
   end
 
-  local hiddenItemIDs = RqLoot:GetPref("TradeTimersHiddenItemIDs")
+  local hiddenItemIDs = AQLoot:GetPref("TradeTimersHiddenItemIDs")
   if type(hiddenItemIDs) == "table" and details.itemID and hiddenItemIDs[details.itemID] then
     return true
   end
@@ -829,28 +829,28 @@ end
 
 function TradeTimers:HideDrop(itemGUID)
   if not itemGUID then return end
-  local hidden = RqLoot:GetPref("TradeTimersHiddenGUIDs")
+  local hidden = AQLoot:GetPref("TradeTimersHiddenGUIDs")
   if type(hidden) ~= "table" then hidden = {} end
   hidden[itemGUID] = true
-  RqLoot:SetPref("TradeTimersHiddenGUIDs", hidden)
+  AQLoot:SetPref("TradeTimersHiddenGUIDs", hidden)
   self:Refresh()
 end
 
 function TradeTimers:HideItemID(itemID)
   if not itemID then return end
-  local hidden = RqLoot:GetPref("TradeTimersHiddenItemIDs")
+  local hidden = AQLoot:GetPref("TradeTimersHiddenItemIDs")
   if type(hidden) ~= "table" then hidden = {} end
   hidden[itemID] = true
-  RqLoot:SetPref("TradeTimersHiddenItemIDs", hidden)
+  AQLoot:SetPref("TradeTimersHiddenItemIDs", hidden)
   self:Refresh()
 end
 
 -- Escape hatch (/rql timers reset, Options button) -- without this, a
 -- mis-click permanently loses an item from the window with no way back.
 function TradeTimers:ResetHidden()
-  RqLoot:SetPref("TradeTimersHiddenGUIDs", {})
-  RqLoot:SetPref("TradeTimersHiddenItemIDs", {})
-  RqLoot:Info("Loot timer hidden-item list cleared.")
+  AQLoot:SetPref("TradeTimersHiddenGUIDs", {})
+  AQLoot:SetPref("TradeTimersHiddenItemIDs", {})
+  AQLoot:Info("Loot timer hidden-item list cleared.")
   self:Refresh()
 end
 
@@ -1080,14 +1080,14 @@ function TradeTimers:LayoutTimerAndName(row)
   bar.candyBarDuration:SetJustifyH("CENTER")
 
   -- Winner name, right of the centered timer -- only ever populated once
-  -- RqLoot Master has an actual winner on file for this GUID (see
+  -- AQLoot Master has an actual winner on file for this GUID (see
   -- FindWinnerName); most rows are pre-award and just leave this blank.
   if bar.candyBarWinner then
     local winner = winnerStartX < innerRight and FindWinnerName(details.itemGUID) or nil
     if winner then
       bar.candyBarWinner:SetPoint("TOPLEFT", row, "TOPLEFT", winnerStartX, 0)
       bar.candyBarWinner:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -HIDE_BUTTON_MARGIN, 0)
-      bar.candyBarWinner:SetText(RqLoot.Identity:GetShortName(winner) or winner)
+      bar.candyBarWinner:SetText(AQLoot.Identity:GetShortName(winner) or winner)
       bar.candyBarWinner:Show()
     else
       bar.candyBarWinner:Hide()
@@ -1168,22 +1168,22 @@ end
 function TradeTimers:AddItemToMaster(details)
   if not details then return end
 
-  local master = RqLoot.master
+  local master = AQLoot.master
   if not master then return end
 
   local bag, slot = self:FindBagSlotByGUID(details.itemGUID or details.guid)
   if not bag then
-    RqLoot:Info("That item is no longer in your bags.")
+    AQLoot:Info("That item is no longer in your bags.")
     self:ScheduleScan(0.1)
     return
   end
 
-  local item = RqLoot.Item:CreateFromContainer(bag, slot)
+  local item = AQLoot.Item:CreateFromContainer(bag, slot)
   if not item then return end
 
   -- Add in the background; do not yank ML off a remote session view.
   if master.ownSession:AddItem(item) then
-    RqLoot:Info("Added", item.link, "to the loot session")
+    AQLoot:Info("Added", item.link, "to the loot session")
     if master.window and master.window:IsShown() then
       master:UpdateSessionDropdown()
       master:UpdateStatusText()

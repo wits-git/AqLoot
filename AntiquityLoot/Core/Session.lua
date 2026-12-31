@@ -1,8 +1,8 @@
-local RqLoot = LibStub("AceAddon-3.0"):GetAddon("RqLoot")
+local AQLoot = LibStub("AceAddon-3.0"):GetAddon("AQLoot")
 
 local Session = {}
 Session.__index = Session
-RqLoot.Session = Session
+AQLoot.Session = Session
 
 -- Lua APIs
 local pairs, next, math, setmetatable, type, wipe = pairs, next, math, setmetatable, type, wipe
@@ -10,7 +10,7 @@ local string, table, tonumber = string, table, tonumber
 
 local function NewSessionState(owner, options)
   options = options or {}
-  local identity = RqLoot.Identity
+  local identity = AQLoot.Identity
   local ownerGuid = options.ownerGuid or (owner and identity:GetGuid(owner)) or identity:GetLocalGuid()
   local ownerName = options.ownerName or (owner and identity:GetFullName(owner)) or identity:GetLocalFullName()
   local sessionId = options.sessionId or identity:CreateSessionId(ownerGuid)
@@ -49,7 +49,7 @@ local function NewSessionState(owner, options)
     readOnly = options.readOnly or false,
     ended = false,
     policy = options.policy or {
-      bidSchema = RqLoot.Protocol:GetBidSchema(),
+      bidSchema = AQLoot.Protocol:GetBidSchema(),
       officerViewOnly = true,
     },
   }
@@ -58,49 +58,49 @@ end
 function Session:Create(owner, options)
   local session = NewSessionState(owner, options)
   setmetatable(session, Session)
-  RqLoot:AddMessageSystem(session)
+  AQLoot:AddMessageSystem(session)
   return session
 end
 
 function Session:CreateOwned(options)
   options = options or {}
-  options.ownerGuid = RqLoot.Identity:GetLocalGuid()
-  options.ownerName = RqLoot.Identity:GetLocalFullName()
+  options.ownerGuid = AQLoot.Identity:GetLocalGuid()
+  options.ownerName = AQLoot.Identity:GetLocalFullName()
   options.readOnly = false
 
-  local existing = RqLoot.SessionRegistry:GetOwnedSession()
+  local existing = AQLoot.SessionRegistry:GetOwnedSession()
   if existing and not existing.ended then
     return existing
   end
 
   local session = self:Create(options.ownerName, options)
-  local ok, err = RqLoot.SessionRegistry:Register(session)
+  local ok, err = AQLoot.SessionRegistry:Register(session)
   if not ok then
-    RqLoot:Debug("CreateOwned register failed", err)
-    local owned = RqLoot.SessionRegistry:GetOwnedSession()
+    AQLoot:Debug("CreateOwned register failed", err)
+    local owned = AQLoot.SessionRegistry:GetOwnedSession()
     if owned then return owned end
   end
   return session
 end
 
 function Session:IsOwnedBy(player)
-  return RqLoot.Identity:IsSamePlayer(player, self.ownerGuid or self.ownerName or self.owner)
+  return AQLoot.Identity:IsSamePlayer(player, self.ownerGuid or self.ownerName or self.owner)
 end
 
 function Session:IsLocallyOwned()
   -- Ownership is by GUID/name only. readOnly must not strip local ownership
   -- (ApplySnapshot used to flip readOnly and break ML add/clear).
-  return self:IsOwnedBy(RqLoot.Identity:GetLocalGuid())
+  return self:IsOwnedBy(AQLoot.Identity:GetLocalGuid())
 end
 
 function Session:IsMasterOwnSession()
-  local master = RqLoot.master
+  local master = AQLoot.master
   return master ~= nil and self == master.ownSession
 end
 
 function Session:EnableLog()
   if not self.log then
-    self.log = RqLoot.SessionLog:Create()
+    self.log = AQLoot.SessionLog:Create()
   end
 end
 
@@ -182,7 +182,7 @@ function Session:AddItem(item, index, skipLog, allowSoulbound)
   if not item then return false end
   if not self:IsWritable() then
     if not skipLog then
-      RqLoot:Error("Remote sessions are read-only")
+      AQLoot:Error("Remote sessions are read-only")
     end
     return false
   end
@@ -194,7 +194,7 @@ function Session:AddItem(item, index, skipLog, allowSoulbound)
   -- never a blanket allowance.
   if item.isBound and not item:IsTradeable() and not allowSoulbound then
     if not skipLog then
-      RqLoot:Error("Soulbound items can't be added to the loot session")
+      AQLoot:Error("Soulbound items can't be added to the loot session")
     end
     return false
   end
@@ -202,7 +202,7 @@ function Session:AddItem(item, index, skipLog, allowSoulbound)
   -- Disallow duplicate items (by guid) and never reuse removed itemIds.
   if self:Contains(item) then
     if not skipLog then
-      RqLoot:Error("That item is already in the loot session!")
+      AQLoot:Error("That item is already in the loot session!")
     end
     return false
   end
@@ -211,7 +211,7 @@ function Session:AddItem(item, index, skipLog, allowSoulbound)
   if itemId then
     if self.items[itemId] or self.removedItemIds[itemId] then
       if not skipLog then
-        RqLoot:Error("Item ID is already used or tombstoned")
+        AQLoot:Error("Item ID is already used or tombstoned")
       end
       return false
     end
@@ -232,17 +232,17 @@ function Session:AddItem(item, index, skipLog, allowSoulbound)
     table.insert(self.itemOrder, itemId)
   end
 
-  if item:GetStatus() == RqLoot.STATUS.NONE then
-    item:SetStatus(RqLoot.STATUS.BIDDING)
+  if item:GetStatus() == AQLoot.STATUS.NONE then
+    item:SetStatus(AQLoot.STATUS.BIDDING)
   end
 
   local revision = self:BumpItemRevision()
   local displayIndex = self:GetIndexOfItemId(itemId)
-  RqLoot.Diagnostics:Log("SIDEBAR", "Session:AddItem firing",
+  AQLoot.Diagnostics:Log("SIDEBAR", "Session:AddItem firing",
     "masterCallbacksAttached="..tostring(self.masterCallbacksAttached),
     "sessionId="..tostring(self.sessionId))
-  self:FireMessage(RqLoot.MESSAGE.ADD_ITEM, displayIndex, item, itemId, revision)
-  self:FireMessage(RqLoot.MESSAGE.ON_CHANGE, displayIndex, itemId, revision)
+  self:FireMessage(AQLoot.MESSAGE.ADD_ITEM, displayIndex, item, itemId, revision)
+  self:FireMessage(AQLoot.MESSAGE.ON_CHANGE, displayIndex, itemId, revision)
 
   return true, itemId, revision
 end
@@ -252,14 +252,14 @@ function Session:GetBidForPlayer(item, player)
   if not itemBids or not player then return nil end
   if itemBids[player] ~= nil then return itemBids[player] end
 
-  local fullName = RqLoot.Identity:GetFullName(player)
+  local fullName = AQLoot.Identity:GetFullName(player)
   if fullName and itemBids[fullName] ~= nil then return itemBids[fullName] end
 
-  local guid = RqLoot.Identity:GetGuid(player)
+  local guid = AQLoot.Identity:GetGuid(player)
   if guid and itemBids[guid] ~= nil then return itemBids[guid] end
 
   for name, bid in pairs(itemBids) do
-    if RqLoot.Identity:IsSamePlayer(name, player) then
+    if AQLoot.Identity:IsSamePlayer(name, player) then
       return bid
     end
   end
@@ -272,8 +272,8 @@ function Session:GetBidCountForItem(item, includePass)
 
   local count = 0
   for _, bid in pairs(itemBids) do
-    local isPass = RqLoot.Protocol:IsPassLike(bid)
-      or bid == RqLoot.BID.PASS
+    local isPass = AQLoot.Protocol:IsPassLike(bid)
+      or bid == AQLoot.BID.PASS
     if not isPass or includePass then
       count = count + 1
     end
@@ -291,14 +291,14 @@ function Session:GetBidderNoteById(itemId, player)
   if not itemNotes or not player then return nil end
   if itemNotes[player] ~= nil then return itemNotes[player] end
 
-  local fullName = RqLoot.Identity:GetFullName(player)
+  local fullName = AQLoot.Identity:GetFullName(player)
   if fullName and itemNotes[fullName] ~= nil then return itemNotes[fullName] end
 
-  local guid = RqLoot.Identity:GetGuid(player)
+  local guid = AQLoot.Identity:GetGuid(player)
   if guid and itemNotes[guid] ~= nil then return itemNotes[guid] end
 
   for name, note in pairs(itemNotes) do
-    if RqLoot.Identity:IsSamePlayer(name, player) then
+    if AQLoot.Identity:IsSamePlayer(name, player) then
       return note
     end
   end
@@ -308,7 +308,7 @@ end
 function Session:SetBidderNote(item, player, note)
   if not item or not player then return end
   local itemNotes = self.bidderNotes[item.itemId] or {}
-  note = RqLoot.Protocol:SanitizeNote(note)
+  note = AQLoot.Protocol:SanitizeNote(note)
   if note then
     itemNotes[player] = note
   else
@@ -329,14 +329,14 @@ function Session:GetBidderAutobid(item, player)
   if not itemFlags or not player then return false end
   if itemFlags[player] ~= nil then return itemFlags[player] end
 
-  local fullName = RqLoot.Identity:GetFullName(player)
+  local fullName = AQLoot.Identity:GetFullName(player)
   if fullName and itemFlags[fullName] ~= nil then return itemFlags[fullName] end
 
-  local guid = RqLoot.Identity:GetGuid(player)
+  local guid = AQLoot.Identity:GetGuid(player)
   if guid and itemFlags[guid] ~= nil then return itemFlags[guid] end
 
   for name, flag in pairs(itemFlags) do
-    if RqLoot.Identity:IsSamePlayer(name, player) then
+    if AQLoot.Identity:IsSamePlayer(name, player) then
       return flag
     end
   end
@@ -354,7 +354,7 @@ function Session:GetBidderRollById(itemId, player)
   if not bucket then return nil end
   if bucket[player] ~= nil then return bucket[player] end
   for name, val in pairs(bucket) do
-    if RqLoot.Identity:IsSamePlayer(name, player) then
+    if AQLoot.Identity:IsSamePlayer(name, player) then
       return val
     end
   end
@@ -369,7 +369,7 @@ function Session:SetBidderRoll(item, player, roll, force)
   self.bidderRolls = self.bidderRolls or {}
   local bucket = self.bidderRolls[item.itemId] or {}
   for name, val in pairs(bucket) do
-    if RqLoot.Identity:IsSamePlayer(name, player) then
+    if AQLoot.Identity:IsSamePlayer(name, player) then
       if not force then return val end
       bucket[name] = nil
     end
@@ -452,7 +452,7 @@ function Session:ApplyOwnerBidAndGear(player, item, bid, gear1, gear2, classId, 
     return false, "read_only"
   end
 
-  local semanticBid = RqLoot.Protocol:NormalizeBid(bid)
+  local semanticBid = AQLoot.Protocol:NormalizeBid(bid)
   if not semanticBid then
     return false, "unknown_bid"
   end
@@ -463,7 +463,7 @@ function Session:ApplyOwnerBidAndGear(player, item, bid, gear1, gear2, classId, 
   local bidChanged = itemBids[player] ~= semanticBid
   if not bidChanged then
     for name, existingBid in pairs(itemBids) do
-      if name ~= player and RqLoot.Identity:IsSamePlayer(name, player) then
+      if name ~= player and AQLoot.Identity:IsSamePlayer(name, player) then
         bidChanged = existingBid ~= semanticBid
         break
       end
@@ -482,7 +482,7 @@ function Session:ApplyOwnerBidAndGear(player, item, bid, gear1, gear2, classId, 
   local nextNote = currentNote
   local noteChanged = false
   if noteSpecified then
-    nextNote = RqLoot.Protocol:SanitizeNote(note)
+    nextNote = AQLoot.Protocol:SanitizeNote(note)
     noteChanged = currentNote ~= nextNote
   end
 
@@ -491,7 +491,7 @@ function Session:ApplyOwnerBidAndGear(player, item, bid, gear1, gear2, classId, 
   end
 
   for name in pairs(itemBids) do
-    if name ~= player and RqLoot.Identity:IsSamePlayer(name, player) then
+    if name ~= player and AQLoot.Identity:IsSamePlayer(name, player) then
       itemBids[name] = nil
     end
   end
@@ -519,22 +519,22 @@ function Session:ApplyOwnerBidAndGear(player, item, bid, gear1, gear2, classId, 
   -- :ShouldAcceptRevision), never as a per-bid unique identity or a count
   -- -- no BID_ITEM/BID_GEAR listener below reads this callback's revision
   -- argument at all.
-  self:FireMessage(RqLoot.MESSAGE.BID_ITEM, item, semanticBid, player, self.bidRevision)
-  self:FireMessage(RqLoot.MESSAGE.BID_GEAR, item, player)
+  self:FireMessage(AQLoot.MESSAGE.BID_ITEM, item, semanticBid, player, self.bidRevision)
+  self:FireMessage(AQLoot.MESSAGE.BID_GEAR, item, player)
   return true, self.bidRevision, semanticBid, true
 end
 
 function Session:ApplyBidApplied(player, item, bid, gear1, gear2, classId, revision, note, noteSpecified, isAutobid, roll)
   if not player or not item then return false, "bad_args" end
 
-  local semanticBid = RqLoot.Protocol:NormalizeBid(bid)
+  local semanticBid = AQLoot.Protocol:NormalizeBid(bid)
   if not semanticBid then
     return false, "unknown_bid"
   end
 
   local itemBids = self.bids[item.itemId] or {}
   for name in pairs(itemBids) do
-    if name ~= player and RqLoot.Identity:IsSamePlayer(name, player) then
+    if name ~= player and AQLoot.Identity:IsSamePlayer(name, player) then
       itemBids[name] = nil
     end
   end
@@ -557,11 +557,11 @@ function Session:ApplyBidApplied(player, item, bid, gear1, gear2, classId, revis
 
 
   if revision then
-    RqLoot.SessionRegistry:ApplyBidRevision(self, revision)
+    AQLoot.SessionRegistry:ApplyBidRevision(self, revision)
   end
 
-  self:FireMessage(RqLoot.MESSAGE.BID_ITEM, item, semanticBid, player, revision or self.bidRevision)
-  self:FireMessage(RqLoot.MESSAGE.BID_GEAR, item, player)
+  self:FireMessage(AQLoot.MESSAGE.BID_ITEM, item, semanticBid, player, revision or self.bidRevision)
+  self:FireMessage(AQLoot.MESSAGE.BID_GEAR, item, player)
   return true, semanticBid
 end
 
@@ -585,14 +585,14 @@ function Session:ResolveBidderGearEntry(itemGear, player)
 
   consider(player, itemGear[player])
 
-  local fullName = RqLoot.Identity:GetFullName(player)
+  local fullName = AQLoot.Identity:GetFullName(player)
   if fullName then consider(fullName, itemGear[fullName]) end
 
-  local guid = RqLoot.Identity:GetGuid(player)
+  local guid = AQLoot.Identity:GetGuid(player)
   if guid then consider(guid, itemGear[guid]) end
 
   for name, gear in pairs(itemGear) do
-    if RqLoot.Identity:IsSamePlayer(name, player) then
+    if AQLoot.Identity:IsSamePlayer(name, player) then
       consider(name, gear)
     end
   end
@@ -603,7 +603,7 @@ function Session:WriteBidderGearEntry(item, player, gear1, gear2, classId)
   if not item or not player then return end
   local itemGear = self.bidderGear[item.itemId] or {}
   for name in pairs(itemGear) do
-    if name ~= player and RqLoot.Identity:IsSamePlayer(name, player) then
+    if name ~= player and AQLoot.Identity:IsSamePlayer(name, player) then
       itemGear[name] = nil
     end
   end
@@ -643,20 +643,20 @@ function Session:ApplyLootAckGear(player, entries, classId)
     end
   end
   if changed then
-    self:FireMessage(RqLoot.MESSAGE.ON_CHANGE)
+    self:FireMessage(AQLoot.MESSAGE.ON_CHANGE)
   end
   return changed
 end
 
 function Session:AssignItem(item, winner, isByRandom, reason)
-  reason = reason or RqLoot.Protocol.ASSIGNMENT.STANDARD
+  reason = reason or AQLoot.Protocol.ASSIGNMENT.STANDARD
   if not item
     or (self.assignments[item.itemId] == winner and self.assignmentReasons[item.itemId] == reason)
   then
     return
   end
   if not self:IsWritable() then
-    RqLoot:Error("Remote sessions are read-only")
+    AQLoot:Error("Remote sessions are read-only")
     return
   end
 
@@ -682,7 +682,7 @@ function Session:AssignItem(item, winner, isByRandom, reason)
 
   if self.log then
     local bid = self:GetBidForPlayer(item, winner)
-    local legacyBid = RqLoot.Protocol.SEMANTIC_BID_TO_LEGACY[bid] or bid
+    local legacyBid = AQLoot.Protocol.SEMANTIC_BID_TO_LEGACY[bid] or bid
     self.log:Write(item, legacyBid)
   end
 
@@ -695,12 +695,12 @@ function Session:AssignItem(item, winner, isByRandom, reason)
   -- own copy of the award; every OTHER raider records their own copy from
   -- the receiving side instead (Client:ApplyAssignItemEntry), since that's
   -- where their client actually observes the assignment.
-  if RqLoot.History then
-    RqLoot.History:RecordAward(item, winner, reason, self.sessionId)
+  if AQLoot.History then
+    AQLoot.History:RecordAward(item, winner, reason, self.sessionId)
   end
 
   local revision = self:BumpBidRevision()
-  self:FireMessage(RqLoot.MESSAGE.ASSIGN_ITEM, item, winner, isByRandom, revision, reason, holder,
+  self:FireMessage(AQLoot.MESSAGE.ASSIGN_ITEM, item, winner, isByRandom, revision, reason, holder,
     previousWinner, previousReason)
 end
 
@@ -711,7 +711,7 @@ end
 function Session:ReopenItem(item)
   if not item or not item:GetWinner() then return end
   if not self:IsWritable() then
-    RqLoot:Error("Remote sessions are read-only")
+    AQLoot:Error("Remote sessions are read-only")
     return
   end
 
@@ -730,16 +730,16 @@ function Session:ReopenItem(item)
   -- History keeps ONE row per dropped item per session: a reopen clears
   -- that row's winner (hidden in RQLH until re-awarded), and the next
   -- AssignItem fills the same row back in. See History:RecordReopen.
-  if RqLoot.History then
-    RqLoot.History:RecordReopen(item, self.sessionId)
+  if AQLoot.History then
+    AQLoot.History:RecordReopen(item, self.sessionId)
   end
 
   local revision = self:BumpBidRevision()
-  self:FireMessage(RqLoot.MESSAGE.REOPEN_ITEM, item, revision, previousWinner)
+  self:FireMessage(AQLoot.MESSAGE.REOPEN_ITEM, item, revision, previousWinner)
 end
 
 function Session:GetAssignmentReason(item)
-  return (item and self.assignmentReasons[item.itemId]) or RqLoot.Protocol.ASSIGNMENT.STANDARD
+  return (item and self.assignmentReasons[item.itemId]) or AQLoot.Protocol.ASSIGNMENT.STANDARD
 end
 
 -- Who to trade this item's winner with -- may be a different raider than
@@ -755,7 +755,7 @@ function Session:GetItemsAssignedToPlayer(player)
 
   for itemId, winner in pairs(self.assignments) do
     -- Trade partners often resolve as short names; winners are stored full-name.
-    if winner == player or RqLoot.Identity:IsSamePlayer(winner, player) then
+    if winner == player or AQLoot.Identity:IsSamePlayer(winner, player) then
       local item = self.items[itemId]
       if item then table.insert(items, item) end
     end
@@ -783,7 +783,7 @@ end
 function Session:RemoveItemById(itemId)
   if not itemId or not self.items[itemId] then return end
   if not self:IsWritable() then
-    RqLoot:Error("Remote sessions are read-only")
+    AQLoot:Error("Remote sessions are read-only")
     return
   end
 
@@ -813,20 +813,20 @@ function Session:_RemoveItemByIdInternal(itemId, bumpRevision, revision)
   if bumpRevision then
     revision = self:BumpItemRevision()
   elseif revision then
-    RqLoot.SessionRegistry:ApplyItemRevision(self, revision)
+    AQLoot.SessionRegistry:ApplyItemRevision(self, revision)
   end
 
-  self:FireMessage(RqLoot.MESSAGE.DELETE_ITEM, index, item, itemId, revision or self.itemRevision)
-  self:FireMessage(RqLoot.MESSAGE.ON_CHANGE, index, itemId, revision or self.itemRevision)
+  self:FireMessage(AQLoot.MESSAGE.DELETE_ITEM, index, item, itemId, revision or self.itemRevision)
+  self:FireMessage(AQLoot.MESSAGE.ON_CHANGE, index, itemId, revision or self.itemRevision)
   return true, itemId, revision or self.itemRevision, index
 end
 
 function Session:ApplyItemAdded(encodedItem, index, revision)
   -- pcall-wrapped for the same reason as the _ImportSnapshotData loop --
   -- an uncached item's DecodeItem can throw inside Blizzard's ObjectAPI.
-  local ok, item = pcall(RqLoot.Protocol.DecodeItem, RqLoot.Protocol, encodedItem)
+  local ok, item = pcall(AQLoot.Protocol.DecodeItem, AQLoot.Protocol, encodedItem)
   if not ok then
-    RqLoot:Error("DecodeItem failed", encodedItem and encodedItem.itemId, item)
+    AQLoot:Error("DecodeItem failed", encodedItem and encodedItem.itemId, item)
     return false
   end
   if not item or not item.itemId then return false end
@@ -844,12 +844,12 @@ function Session:ApplyItemAdded(encodedItem, index, revision)
   end
 
   if revision then
-    RqLoot.SessionRegistry:ApplyItemRevision(self, revision)
+    AQLoot.SessionRegistry:ApplyItemRevision(self, revision)
   end
 
   local displayIndex = self:GetIndexOfItemId(item.itemId)
-  self:FireMessage(RqLoot.MESSAGE.ADD_ITEM, displayIndex, item, item.itemId, revision or self.itemRevision)
-  self:FireMessage(RqLoot.MESSAGE.ON_CHANGE, displayIndex, item.itemId, revision or self.itemRevision)
+  self:FireMessage(AQLoot.MESSAGE.ADD_ITEM, displayIndex, item, item.itemId, revision or self.itemRevision)
+  self:FireMessage(AQLoot.MESSAGE.ON_CHANGE, displayIndex, item.itemId, revision or self.itemRevision)
   return true, item, displayIndex
 end
 
@@ -863,7 +863,7 @@ function Session:ApplyAssignment(itemId, winner, isByRandom, revision, reason, h
   if not item or not winner then return false end
 
   self.assignments[itemId] = winner
-  self.assignmentReasons[itemId] = reason or RqLoot.Protocol.ASSIGNMENT.STANDARD
+  self.assignmentReasons[itemId] = reason or AQLoot.Protocol.ASSIGNMENT.STANDARD
   -- A pre-holder sender (old version, or ASSIGN_ITEM_BATCH's shared inner
   -- schema before this field existed) sends nil here -- default to the
   -- owner, the only holder that ever existed before this field did.
@@ -871,11 +871,11 @@ function Session:ApplyAssignment(itemId, winner, isByRandom, revision, reason, h
   item:SetWinner(winner)
 
   if revision then
-    RqLoot.SessionRegistry:ApplyBidRevision(self, revision)
+    AQLoot.SessionRegistry:ApplyBidRevision(self, revision)
   end
 
   self:FireMessage(
-    RqLoot.MESSAGE.ASSIGN_ITEM,
+    AQLoot.MESSAGE.ASSIGN_ITEM,
     item,
     winner,
     isByRandom,
@@ -897,15 +897,15 @@ function Session:ApplyReopen(itemId, revision)
 
   -- Every other raider's own history row for this drop -- same as the
   -- owner's Session:ReopenItem.
-  if RqLoot.History then
-    RqLoot.History:RecordReopen(item, self.sessionId)
+  if AQLoot.History then
+    AQLoot.History:RecordReopen(item, self.sessionId)
   end
 
   if revision then
-    RqLoot.SessionRegistry:ApplyBidRevision(self, revision)
+    AQLoot.SessionRegistry:ApplyBidRevision(self, revision)
   end
 
-  self:FireMessage(RqLoot.MESSAGE.REOPEN_ITEM, item, revision or self.bidRevision)
+  self:FireMessage(AQLoot.MESSAGE.REOPEN_ITEM, item, revision or self.bidRevision)
   return true
 end
 
@@ -930,7 +930,7 @@ end
 
 function Session:Clear()
   if not self:IsWritable() then
-    RqLoot:Error("Remote sessions are read-only")
+    AQLoot:Error("Remote sessions are read-only")
     return
   end
 
@@ -953,8 +953,8 @@ function Session:Clear()
   -- on either should treat this as equally authoritative.
   self:BumpItemRevision()
   local revision = self:BumpBidRevision()
-  self:FireMessage(RqLoot.MESSAGE.DELETE_ALL_ITEMS, revision)
-  self:FireMessage(RqLoot.MESSAGE.ON_CHANGE, nil, nil, revision)
+  self:FireMessage(AQLoot.MESSAGE.DELETE_ALL_ITEMS, revision)
+  self:FireMessage(AQLoot.MESSAGE.ON_CHANGE, nil, nil, revision)
 end
 
 -- gear (LOOT_ACK) and votes (VOTE_APPLIED) no longer travel on this at all
@@ -973,7 +973,7 @@ function Session:BuildSnapshot(options)
   for _, itemId in ipairs(self.itemOrder) do
     local item = self.items[itemId]
     if item then
-      items[#items + 1] = RqLoot.Protocol:EncodeItem(item, includeGuid)
+      items[#items + 1] = AQLoot.Protocol:EncodeItem(item, includeGuid)
     end
   end
 
@@ -983,7 +983,7 @@ function Session:BuildSnapshot(options)
     for player, bid in pairs(itemBids) do
       encoded.entries[#encoded.entries + 1] = {
         player = player,
-        bid = RqLoot.Protocol:NormalizeBid(bid) or bid,
+        bid = AQLoot.Protocol:NormalizeBid(bid) or bid,
         note = self:GetBidderNoteById(itemId, player),
       }
     end
@@ -995,7 +995,7 @@ function Session:BuildSnapshot(options)
     assignments[#assignments + 1] = {
       itemId = itemId,
       winner = winner,
-      reason = self.assignmentReasons[itemId] or RqLoot.Protocol.ASSIGNMENT.STANDARD,
+      reason = self.assignmentReasons[itemId] or AQLoot.Protocol.ASSIGNMENT.STANDARD,
       holder = self.assignmentHolders[itemId] or self.ownerName or self.owner,
     }
   end
@@ -1059,7 +1059,7 @@ function Session:BuildItemPoolSnapshot()
   for _, itemId in ipairs(self.itemOrder) do
     local item = self.items[itemId]
     if item then
-      items[#items + 1] = RqLoot.Protocol:EncodeItem(item)
+      items[#items + 1] = AQLoot.Protocol:EncodeItem(item)
     end
   end
   return {
@@ -1094,7 +1094,7 @@ function Session:BuildBidPoolSnapshot()
     assignments[#assignments + 1] = {
       itemId = itemId,
       winner = winner,
-      reason = self.assignmentReasons[itemId] or RqLoot.Protocol.ASSIGNMENT.STANDARD,
+      reason = self.assignmentReasons[itemId] or AQLoot.Protocol.ASSIGNMENT.STANDARD,
       holder = self.assignmentHolders[itemId] or self.ownerName or self.owner,
     }
   end
@@ -1152,9 +1152,9 @@ function Session:_ImportSnapshotData(snapshot, options)
   -- mechanism eventually resynced. Isolating the loop keeps every OTHER
   -- item importing normally and guarantees the Ack below still fires.
   for _, encodedItem in ipairs(snapshot.items or {}) do
-    local ok, item = pcall(RqLoot.Protocol.DecodeItem, RqLoot.Protocol, encodedItem)
+    local ok, item = pcall(AQLoot.Protocol.DecodeItem, AQLoot.Protocol, encodedItem)
     if not ok then
-      RqLoot:Error("DecodeItem failed", encodedItem and encodedItem.itemId, item)
+      AQLoot:Error("DecodeItem failed", encodedItem and encodedItem.itemId, item)
     elseif item and item.itemId then
       self.items[item.itemId] = item
       self.itemOrder[#self.itemOrder + 1] = item.itemId
@@ -1171,7 +1171,7 @@ function Session:_ImportSnapshotData(snapshot, options)
       local itemNotes = {}
       for _, entry in ipairs(encodedBids.entries or {}) do
         itemBids[entry.player] = entry.bid
-        local note = RqLoot.Protocol:SanitizeNote(entry.note)
+        local note = AQLoot.Protocol:SanitizeNote(entry.note)
         if note then itemNotes[entry.player] = note end
       end
       self.bids[itemId] = itemBids
@@ -1184,7 +1184,7 @@ function Session:_ImportSnapshotData(snapshot, options)
     local item = self.items[itemId]
     if itemId then
       self.assignments[itemId] = encodedAssign.winner
-      self.assignmentReasons[itemId] = encodedAssign.reason or RqLoot.Protocol.ASSIGNMENT.STANDARD
+      self.assignmentReasons[itemId] = encodedAssign.reason or AQLoot.Protocol.ASSIGNMENT.STANDARD
       self.assignmentHolders[itemId] = encodedAssign.holder or self.ownerName or self.owner
       if item and encodedAssign.winner then
         item:SetWinner(encodedAssign.winner)
@@ -1228,7 +1228,7 @@ function Session:ApplySnapshot(snapshot)
   -- even with the same ownerGuid, stay read-only remote views.
   local keepWritable = self:IsMasterOwnSession()
   self:_ImportSnapshotData(snapshot, { readOnly = not keepWritable })
-  self:FireMessage(RqLoot.MESSAGE.ON_CHANGE)
+  self:FireMessage(AQLoot.MESSAGE.ON_CHANGE)
   return true
 end
 
@@ -1256,9 +1256,9 @@ function Session:ApplyItemPoolSnapshot(snapshot)
   self.nextItemId = snapshot.nextItemId or self.nextItemId
 
   for _, encodedItem in ipairs(snapshot.items or {}) do
-    local ok, item = pcall(RqLoot.Protocol.DecodeItem, RqLoot.Protocol, encodedItem)
+    local ok, item = pcall(AQLoot.Protocol.DecodeItem, AQLoot.Protocol, encodedItem)
     if not ok then
-      RqLoot:Error("DecodeItem failed", encodedItem and encodedItem.itemId, item)
+      AQLoot:Error("DecodeItem failed", encodedItem and encodedItem.itemId, item)
     elseif item and item.itemId then
       self.items[item.itemId] = item
       self.itemOrder[#self.itemOrder + 1] = item.itemId
@@ -1269,7 +1269,7 @@ function Session:ApplyItemPoolSnapshot(snapshot)
   end
 
   self.itemRevision = math.max(snapshot.itemRevision or 0, self.itemRevision or 0)
-  self:FireMessage(RqLoot.MESSAGE.ON_CHANGE)
+  self:FireMessage(AQLoot.MESSAGE.ON_CHANGE)
   return true
 end
 
@@ -1292,7 +1292,7 @@ function Session:ApplyBidPoolSnapshot(snapshot)
     local itemId = encodedAssign.itemId
     if itemId then
       self.assignments[itemId] = encodedAssign.winner
-      self.assignmentReasons[itemId] = encodedAssign.reason or RqLoot.Protocol.ASSIGNMENT.STANDARD
+      self.assignmentReasons[itemId] = encodedAssign.reason or AQLoot.Protocol.ASSIGNMENT.STANDARD
       self.assignmentHolders[itemId] = encodedAssign.holder or self.ownerName or self.owner
       local item = self.items[itemId]
       if item and encodedAssign.winner then
@@ -1302,7 +1302,7 @@ function Session:ApplyBidPoolSnapshot(snapshot)
   end
 
   self.bidRevision = math.max(snapshot.bidRevision or 0, self.bidRevision or 0)
-  self:FireMessage(RqLoot.MESSAGE.ON_CHANGE)
+  self:FireMessage(AQLoot.MESSAGE.ON_CHANGE)
   return true
 end
 
@@ -1313,7 +1313,7 @@ function Session:RestoreOwnedSnapshot(snapshot)
   end
 
   self:_ImportSnapshotData(snapshot, { readOnly = false })
-  self:FireMessage(RqLoot.MESSAGE.ON_CHANGE)
+  self:FireMessage(AQLoot.MESSAGE.ON_CHANGE)
   return true
 end
 

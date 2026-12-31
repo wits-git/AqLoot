@@ -1,10 +1,10 @@
 local AceGUI = LibStub("AceGUI-3.0")
-local RqLoot = LibStub("AceAddon-3.0"):GetAddon("RqLoot")
+local AQLoot = LibStub("AceAddon-3.0"):GetAddon("AQLoot")
 local LCG = LibStub("LibCustomGlow-1.0")
 
 local GUI = {}
 GUI.__index = GUI
-RqLoot.GUI = GUI
+AQLoot.GUI = GUI
 
 local Table = {}
 Table.__index = Table
@@ -26,7 +26,7 @@ local GetTime, IsControlKeyDown = GetTime, IsControlKeyDown
 local InCombatLockdown = InCombatLockdown
 
 -- Similar to default Fill, but with space at the top
-AceGUI:RegisterLayout("RqLootWindow",
+AceGUI:RegisterLayout("AQLootWindow",
 function(content, children)
   local width = content.width or content:GetWidth() or 0
   local offset = content.yOffset or 0
@@ -62,8 +62,8 @@ local BORDER_COLORS = {
 
 function GUI:ApplyRclcBackdrop(frame, _)
   if not frame or not frame.SetBackdrop then return end
-  if RqLoot.Theme and RqLoot.Theme.ApplyBackdrop then
-    RqLoot.Theme:ApplyBackdrop(frame, RqLoot.Theme.COLORS.bgShell, RqLoot.Theme.COLORS.borderStrong, 1)
+  if AQLoot.Theme and AQLoot.Theme.ApplyBackdrop then
+    AQLoot.Theme:ApplyBackdrop(frame, AQLoot.Theme.COLORS.bgShell, AQLoot.Theme.COLORS.borderStrong, 1)
     return
   end
   frame:SetBackdrop({
@@ -248,7 +248,7 @@ end
 -- so it's discoverable/skinnable by any UI-skinning suite that hooks the
 -- shared AceGUI-3.0 library's widget factory (e.g. ElvUI's AceGUI skin
 -- module), the same passive, push-model way AceGUI's own Close button
--- already gets skinned. No per-suite registration in RqLoot's own code --
+-- already gets skinned. No per-suite registration in AQLoot's own code --
 -- the suite reaches into the shared library once, not into each addon that
 -- uses it.
 --
@@ -268,7 +268,7 @@ function GUI:CreateSkinnableButton(parent, text)
   -- container's layout pass) shows it again. Since this button is used
   -- directly as a frame rather than added to an AceGUI container, nothing
   -- else will ever call Show() -- do it here.
-  if RqLoot.Theme and not button._aqlFlatSkinned then
+  if AQLoot.Theme and not button._aqlFlatSkinned then
     button._aqlFlatSkinned = true
     local regions = { button:GetRegions() }
     for _, r in ipairs(regions) do
@@ -296,7 +296,7 @@ function GUI:CreateSkinnableButton(parent, text)
     button._aqlBg = bg
     local fs = button.GetFontString and button:GetFontString()
     if fs and fs.SetFont then
-      pcall(fs.SetFont, fs, RqLoot.Theme:GetFontPath(), 11, "")
+      pcall(fs.SetFont, fs, AQLoot.Theme:GetFontPath(), 11, "")
       fs:SetTextColor(0.93, 0.95, 0.97, 1)
     end
     if button.HookScript then
@@ -315,7 +315,7 @@ function GUI:CreateSkinnableButton(parent, text)
 end
 
 -- Same passive-skinning approach as CreateSkinnableButton, for an EditBox
--- (RqLoot's search field, etc.) instead of a Button. AceGUI-3.0's own
+-- (AQLoot's search field, etc.) instead of a Button. AceGUI-3.0's own
 -- EditBox widget (AceGUIWidget-EditBox.lua) builds its actual text-input
 -- frame via CreateFrame(..., "InputBoxTemplate") and registers it with
 -- AceGUI's shared widget system -- extracting just that piece (not the
@@ -353,7 +353,7 @@ end
 
 -- SetPropagateKeyboardInput is combat-restricted: calling it in combat
 -- lockdown raises ADDON_ACTION_BLOCKED (blamed on whichever addon tainted the
--- path -- e.g. BigWigs via its shared LibCandyBar copy). RqLoot windows are
+-- path -- e.g. BigWigs via its shared LibCandyBar copy). AQLoot windows are
 -- built lazily (first session, first award, first trade timer), which can land
 -- mid-fight, so apply it now when allowed, otherwise once combat ends.
 local pendingPropagation = {}
@@ -389,14 +389,14 @@ end
 -- Wires up Ctrl+scroll-to-rescale (and Ctrl+0-to-reset) on any plain frame,
 -- persisting the scale under scaleKey. Shared between AceGUI windows
 -- (CreateWindow, below) and hand-built frames like the Trade UI that don't
--- go through AceGUI but should still feel like every other RqLoot window.
+-- go through AceGUI but should still feel like every other AQLoot window.
 -- restoreInitial: apply the saved scale pref up front. Callers that need the
 -- restored scale available before this call (e.g. to compute a saved
 -- position in the new scale's coordinate space) should restore it
 -- themselves first and pass false here to avoid doing it twice.
 function GUI:AttachScaleHandler(frame, scaleKey, minScale, maxScale, scaleStep, restoreInitial)
   if restoreInitial ~= false then
-    local savedScale = RqLoot:GetPref(scaleKey)
+    local savedScale = AQLoot:GetPref(scaleKey)
     if savedScale then
       frame:SetScale(math.max(minScale, math.min(maxScale, savedScale)))
     end
@@ -420,7 +420,7 @@ function GUI:AttachScaleHandler(frame, scaleKey, minScale, maxScale, scaleStep, 
     if bottom then bottom = bottom * oldScale end
 
     frame:SetScale(newScale)
-    RqLoot:SetPref(scaleKey, newScale)
+    AQLoot:SetPref(scaleKey, newScale)
 
     if left and bottom then
       frame:ClearAllPoints()
@@ -440,11 +440,11 @@ function GUI:AttachScaleHandler(frame, scaleKey, minScale, maxScale, scaleStep, 
   end)
 
   -- Scoped to whichever window the mouse is actually over, so this doesn't
-  -- reset every open RqLoot window at once if more than one happens to be up.
+  -- reset every open AQLoot window at once if more than one happens to be up.
   -- Keyboard capture itself must be scoped the same way, not just the
   -- reset action -- EnableKeyboard(true) left on for the frame's whole
   -- visible lifetime (as it was before) makes this frame the de facto
-  -- keyboard-focused frame the entire time an RqLoot window is open, and
+  -- keyboard-focused frame the entire time an AQLoot window is open, and
   -- SetPropagateKeyboardInput(true) doesn't reliably hand ordinary
   -- unmodified keys back to normal gameplay bindings (movement, action
   -- bars) once that happens -- confirmed live: players had keystrokes
@@ -480,7 +480,7 @@ function GUI:CreateWindow(name, title, options)
   options = options or {}
   local window = _G[name] or AceGUI:Create("Frame")
   window:SetTitle(title)
-  window:SetLayout("RqLootWindow")
+  window:SetLayout("AQLootWindow")
   window:SetCallback("OnClose", function(w)
     if w.table then w.table:Clear() end
   end)
@@ -499,8 +499,8 @@ function GUI:CreateWindow(name, title, options)
   local xKey, yKey, widthKey, heightKey = name.."X", name.."Y", name.."Width", name.."Height"
   local minWidth = options.minWidth or 520
   local minHeight = options.minHeight or 300
-  local width = RqLoot:GetPref(widthKey) or options.defaultWidth or 550
-  local height = RqLoot:GetPref(heightKey) or options.defaultHeight or 500
+  local width = AQLoot:GetPref(widthKey) or options.defaultWidth or 550
+  local height = AQLoot:GetPref(heightKey) or options.defaultHeight or 500
   local screenWidth = UIParent:GetWidth()
   local screenHeight = UIParent:GetHeight()
   width = math.max(minWidth, math.min(width, screenWidth))
@@ -514,7 +514,7 @@ function GUI:CreateWindow(name, title, options)
   -- window away from its saved spot by the scale factor on every reload.
   local scaleKey = name.."Scale"
   local MIN_SCALE, MAX_SCALE, SCALE_STEP = 0.6, 1.6, 0.05
-  local savedScale = RqLoot:GetPref(scaleKey)
+  local savedScale = AQLoot:GetPref(scaleKey)
   if savedScale then
     window.frame:SetScale(math.max(MIN_SCALE, math.min(MAX_SCALE, savedScale)))
   end
@@ -524,8 +524,8 @@ function GUI:CreateWindow(name, title, options)
   -- as true absolute screen pixels (GetLeft/GetBottom * scale-at-save-time,
   -- see the PLAYER_LOGOUT hook below), so divide by the scale we just
   -- restored above to convert back into SetPoint's own offset units.
-  local x = RqLoot:GetPref(xKey)
-  local y = RqLoot:GetPref(yKey)
+  local x = AQLoot:GetPref(xKey)
+  local y = AQLoot:GetPref(yKey)
   if x then
     x = math.max(0, math.min(x, math.max(0, screenWidth - width)))
     window:SetPoint("LEFT", x / currentScale, 0)
@@ -582,10 +582,10 @@ function GUI:CreateWindow(name, title, options)
         y = (top * scale) - (height * scale)
       end
     end
-    RqLoot:SetPref(xKey, math.floor(x))
-    RqLoot:SetPref(yKey, math.floor(y))
-    RqLoot:SetPref(widthKey, math.floor(width))
-    RqLoot:SetPref(heightKey, math.floor(height))
+    AQLoot:SetPref(xKey, math.floor(x))
+    AQLoot:SetPref(yKey, math.floor(y))
+    AQLoot:SetPref(widthKey, math.floor(width))
+    AQLoot:SetPref(heightKey, math.floor(height))
   end)
 
   -- Ctrl+scroll rescales the whole window (icons, text, buttons) via
@@ -638,7 +638,7 @@ function GUI:CreateWindow(name, title, options)
     function window:SetMinimized(minimized)
       if minimized == window.isMinimized then return end
       window.isMinimized = minimized
-      RqLoot:SetPref(minimizedKey, minimized)
+      AQLoot:SetPref(minimizedKey, minimized)
 
       -- Collapse/restore pinned at the pill's own anchor point (the frame's
       -- TOP-CENTER), not the usual bottom-left -- SetSize alone keeps
@@ -701,7 +701,7 @@ function GUI:CreateWindow(name, title, options)
       end
     end)
 
-    if RqLoot:GetPref(minimizedKey, false) then
+    if AQLoot:GetPref(minimizedKey, false) then
       -- Deferred one tick: CreateWindow returns before callers like
       -- Client:CreateWindow finish parenting their own extra buttons
       -- (search field, Role, Autobid, ...) straight to window.frame, so
@@ -756,6 +756,18 @@ function GUI:CreateWindow(name, title, options)
     end
   end
 
+  local statusBar = window.statustext:GetParent()
+  if options.rclcSkin and statusBar and statusBar.SetBackdrop then
+    statusBar:SetBackdrop({
+      bgFile = "Interface\\Buttons\\WHITE8X8",
+      edgeFile = "Interface\\Buttons\\WHITE8X8",
+      edgeSize = 1,
+      insets = { left = 0, right = 0, top = 0, bottom = 0 },
+    })
+    statusBar:SetBackdropColor(0.055, 0.068, 0.095, 0.94)
+    statusBar:SetBackdropBorderColor(0.22, 0.28, 0.36, 0.90)
+  end
+
   window.statustext:ClearAllPoints()
   window.statustext:SetPoint("LEFT", 12, 0)
 
@@ -783,7 +795,7 @@ function GUI:CreateWindow(name, title, options)
   return window
 end
 
-local VERSION_WINDOW_NAME = "RqLootVersions"
+local VERSION_WINDOW_NAME = "AQLootVersions"
 local VERSION_NAME_WIDTH = 300
 local VERSION_NUMBER_WIDTH = 100
 local VERSION_STATUS_WIDTH = 150
@@ -875,7 +887,7 @@ function GUI:ShowVersionsWindow()
     controls:SetLayout("Flow")
     window:AddChild(controls)
 
-    -- Populated once per join (RqLoot:GROUP_JOINED) and redrawn
+    -- Populated once per join (AQLoot:GROUP_JOINED) and redrawn
     -- automatically whenever new data arrives (Capabilities:NotifyChanged ->
     -- ScheduleVersionsRefresh below) -- the button just re-triggers the
     -- check on demand instead of waiting for a rejoin/reload. Cheap to
@@ -893,7 +905,7 @@ function GUI:ShowVersionsWindow()
     refreshButton:SetWidth(160)
     refreshButton:SetHeight(28)
     refreshButton:SetCallback("OnClick", function()
-      RqLoot.Capabilities:CheckRaidVersions()
+      AQLoot.Capabilities:CheckRaidVersions()
     end)
     controls:AddChild(refreshButton)
 
@@ -902,7 +914,7 @@ function GUI:ShowVersionsWindow()
     printChat:SetWidth(110)
     printChat:SetHeight(28)
     printChat:SetCallback("OnClick", function()
-      RqLoot.Capabilities:PrintRoster()
+      AQLoot.Capabilities:PrintRoster()
     end)
     controls:AddChild(printChat)
 
@@ -932,7 +944,7 @@ end
 function GUI:RefreshVersionsWindow(window)
   if not window or not window.scroll then return end
 
-  local report, summary = RqLoot.Capabilities:BuildRaidReport()
+  local report, summary = AQLoot.Capabilities:BuildRaidReport()
   summary = summary or {
     total = 0,
     ready = 0,
@@ -949,7 +961,7 @@ function GUI:RefreshVersionsWindow(window)
     summary.mismatch or 0,
     summary.missing or 0,
     summary.problem or 0,
-    tostring(RqLoot.version or "?")
+    tostring(AQLoot.version or "?")
   ))
 
   window.scroll:ReleaseChildren()
@@ -1011,7 +1023,7 @@ end
 
 -- History browser (/rqlh, /rql history)
 
-local HISTORY_WINDOW_NAME = "RqLootHistory"
+local HISTORY_WINDOW_NAME = "AQLootHistory"
 local HISTORY_ROW_HEIGHT = 22
 -- Reverse of Core/History.lua's CLASS_ID_BY_FILE -- needed here to turn the
 -- persisted numeric classId back into a classFile string for
@@ -1127,12 +1139,12 @@ local function ResolveHistoryItem(window, entry)
   local cached = window.historyItemCache[entry.i]
   if cached then return cached end
 
-  local item = RqLoot.Item:CreateForId(entry.i)
+  local item = AQLoot.Item:CreateForId(entry.i)
   if not item then return nil end
   window.historyItemCache[entry.i] = item
 
   if item.RegisterCallback then
-    item:RegisterCallback(RqLoot.MESSAGE.ON_CHANGE, function()
+    item:RegisterCallback(AQLoot.MESSAGE.ON_CHANGE, function()
       if window.frame and window.frame:IsShown() then
         GUI:ScheduleHistoryRefresh(window)
       end
@@ -1364,7 +1376,7 @@ function GUI:ToggleHistoryWindow()
     searchBox:SetWidth(220)
     searchBox:SetPoint("TOPLEFT", content, "TOPLEFT", 6, -46)
 
-    -- "Search..." placeholder, same idiom as RqLoot.SearchField's own
+    -- "Search..." placeholder, same idiom as AQLoot.SearchField's own
     -- placeholder handling (Core/SearchField.lua's UpdateText/UpdateColors)
     -- but reimplemented locally rather than reused -- SearchField couples
     -- its OnTextChanged straight to a Filter object (self.filter:SetQuery),
@@ -1424,9 +1436,9 @@ function GUI:ToggleHistoryWindow()
     unzonedCheck.frame:SetParent(content)
     unzonedCheck.frame:ClearAllPoints()
     unzonedCheck.frame:SetPoint("BOTTOMLEFT", searchBox, "TOPLEFT", -4, 2)
-    unzonedCheck:SetValue(RqLoot:GetPref("HistoryShowUnzoned", true) and true or false)
+    unzonedCheck:SetValue(AQLoot:GetPref("HistoryShowUnzoned", true) and true or false)
     unzonedCheck:SetCallback("OnValueChanged", function(_, _, value)
-      RqLoot:SetPref("HistoryShowUnzoned", value and true or false)
+      AQLoot:SetPref("HistoryShowUnzoned", value and true or false)
       GUI:RefreshHistoryWindow(window)
     end)
     unzonedCheck.frame:Show()
@@ -1451,12 +1463,12 @@ function GUI:ToggleHistoryWindow()
     clearButton:SetSize(120, 22)
     clearButton:SetPoint("LEFT", dayDropdown.frame, "RIGHT", 10, 0)
     clearButton:SetScript("OnClick", function()
-      StaticPopupDialogs["RQLOOT_CLEAR_HISTORY"] = StaticPopupDialogs["RQLOOT_CLEAR_HISTORY"] or {
+      StaticPopupDialogs["AQLOOT_CLEAR_HISTORY"] = StaticPopupDialogs["AQLOOT_CLEAR_HISTORY"] or {
         text = "Permanently erase all recorded loot history for this character?",
         button1 = ACCEPT or "Accept",
         button2 = DECLINE or "Cancel",
         OnAccept = function()
-          RqLoot.History:Clear()
+          AQLoot.History:Clear()
           GUI:RefreshHistoryWindow(window)
         end,
         timeout = 0,
@@ -1464,7 +1476,7 @@ function GUI:ToggleHistoryWindow()
         hideOnEscape = true,
         preferredIndex = 3,
       }
-      StaticPopup_Show("RQLOOT_CLEAR_HISTORY")
+      StaticPopup_Show("AQLOOT_CLEAR_HISTORY")
     end)
 
     -- Manual catch-up for a missed award (disconnect, late join) -- never
@@ -1476,9 +1488,9 @@ function GUI:ToggleHistoryWindow()
     syncButton:SetSize(120, 22)
     syncButton:SetPoint("LEFT", clearButton, "RIGHT", 10, 0)
     syncButton:SetScript("OnClick", function()
-      local sessions = RqLoot.History:GetSyncableSessions()
+      local sessions = AQLoot.History:GetSyncableSessions()
       if #sessions == 0 then
-        RqLoot:Info("History: no session on record to sync.")
+        AQLoot:Info("History: no session on record to sync.")
         return
       end
 
@@ -1491,15 +1503,15 @@ function GUI:ToggleHistoryWindow()
           notCheckable = true,
           func = function()
             CloseDropDownMenus()
-            RqLoot.History:RequestSync(sessionEpoch)
+            AQLoot.History:RequestSync(sessionEpoch)
           end,
         }
       end
 
-      RqLoot.GUI:ShowContextMenu(syncButton, menu)
+      AQLoot.GUI:ShowContextMenu(syncButton, menu)
     end)
 
-    -- Backfill for an award that never went through RqLoot's real assign
+    -- Backfill for an award that never went through AQLoot's real assign
     -- flow at all (missed while the addon glitched, distributed entirely
     -- outside the addon) -- see GUI:ShowManualHistoryEntryDialog and
     -- History:RecordManualAward.
@@ -1566,8 +1578,8 @@ function GUI:RefreshHistoryWindow(window)
   -- filter entirely, exclusions included -- there's no zone to check in
   -- the first place, and a human already vouched for the award being real
   -- raid loot when they typed it in.
-  local showUnzoned = RqLoot:GetPref("HistoryShowUnzoned", true)
-  local allEntries = RqLoot.History:GetEntries()
+  local showUnzoned = AQLoot:GetPref("HistoryShowUnzoned", true)
+  local allEntries = AQLoot.History:GetEntries()
   local entries = {}
   for _, entry in ipairs(allEntries) do
     local zoneOk
@@ -1739,14 +1751,14 @@ function GUI:RefreshHistoryWindow(window)
     BuildChunk(1)
   end
 
-  local retentionDays = RqLoot.History:GetRetentionDays() or 60
+  local retentionDays = AQLoot.History:GetRetentionDays() or 60
   window:SetStatusText(string.format(
     "%d shown of %d total  \194\183  keeping %d days",
     #rows, #entries, retentionDays
   ))
 end
 
--- Backfill entry point for an award that never went through RqLoot's real
+-- Backfill entry point for an award that never went through AQLoot's real
 -- assign flow (see History:RecordManualAward's own comment for why). Reuses
 -- Autobid:ShowImportDialog's choice of a raw AceGUI Frame rather than
 -- GUI:CreateWindow's persisted/resizable chrome -- this is a small
@@ -1789,14 +1801,14 @@ function GUI:ShowManualHistoryEntryDialog(historyWindow)
     window.winnerButton = winnerButton
     winnerButton:SetScript("OnClick", function()
       local candidates = {}
-      RqLoot.Identity:ForEachRoster(function(_, entry)
+      AQLoot.Identity:ForEachRoster(function(_, entry)
         if entry and entry.fullName then candidates[#candidates + 1] = entry end
       end)
       table.sort(candidates, function(a, b)
         return (a.shortName or a.fullName) < (b.shortName or b.fullName)
       end)
       if #candidates == 0 then
-        RqLoot:Info("No raid roster available to pick a winner from.")
+        AQLoot:Info("No raid roster available to pick a winner from.")
         return
       end
 
@@ -1814,7 +1826,7 @@ function GUI:ShowManualHistoryEntryDialog(historyWindow)
         }
       end
 
-      RqLoot.GUI:ShowContextMenu(winnerButton, menu)
+      AQLoot.GUI:ShowContextMenu(winnerButton, menu)
     end)
 
     local deCheck = AceGUI:Create("CheckBox")
@@ -1851,7 +1863,7 @@ end
 -- piece rather than writing a partial/malformed history row.
 function GUI:HandleManualHistorySubmit(window)
   local text = window.linkBox:GetText() or ""
-  local itemId = RqLoot.Protocol:ExtractItemId(text)
+  local itemId = AQLoot.Protocol:ExtractItemId(text)
   if not itemId then
     window.status:SetText("That doesn't look like an item link -- shift-click an item into the box.")
     window.status:SetTextColor(1, 0.3, 0.3)
@@ -1865,9 +1877,9 @@ function GUI:HandleManualHistorySubmit(window)
     return
   end
 
-  local reason = window.deCheck:GetValue() and RqLoot.Protocol.ASSIGNMENT.DISENCHANT
-    or RqLoot.Protocol.ASSIGNMENT.STANDARD
-  RqLoot.History:RecordManualAward(text, winner, reason)
+  local reason = window.deCheck:GetValue() and AQLoot.Protocol.ASSIGNMENT.DISENCHANT
+    or AQLoot.Protocol.ASSIGNMENT.STANDARD
+  AQLoot.History:RecordManualAward(text, winner, reason)
 
   window:Hide()
   local historyWindow = window.historyWindow
@@ -1942,7 +1954,7 @@ function Table:CreateRow(className, index, data, config)
 
   local row = AceGUI:Create(className)
   if not row then
-    RqLoot:Error("Table failed to create row of unknown type '"..className.."'")
+    AQLoot:Error("Table failed to create row of unknown type '"..className.."'")
     return
   end
 
@@ -1955,7 +1967,7 @@ function Table:CreateRow(className, index, data, config)
 
   row:SetCallback("OnRelease", function()
     if rowInfo.data and rowInfo.data.UnregisterCallback then
-      rowInfo.data:UnregisterCallback(RqLoot.MESSAGE.ON_CHANGE)
+      rowInfo.data:UnregisterCallback(AQLoot.MESSAGE.ON_CHANGE)
     end
   end)
 
@@ -1991,13 +2003,13 @@ function Table:ReloadRowAtIndex(index, data)
   local rowInfo = row:GetUserDataTable()
 
   if rowInfo.data and rowInfo.data.UnregisterCallback then
-    rowInfo.data:UnregisterCallback(RqLoot.MESSAGE.ON_CHANGE)
+    rowInfo.data:UnregisterCallback(AQLoot.MESSAGE.ON_CHANGE)
   end
 
   rowInfo.data = data or rowInfo.data
 
   if rowInfo.data and rowInfo.data.RegisterCallback then
-    rowInfo.data:RegisterCallback(RqLoot.MESSAGE.ON_CHANGE, function()
+    rowInfo.data:RegisterCallback(AQLoot.MESSAGE.ON_CHANGE, function()
       if rowInfo.table then rowInfo.table:ReloadRow(row) end
     end)
   end

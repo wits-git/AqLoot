@@ -1,9 +1,9 @@
 local LibSerialize = LibStub("LibSerialize")
 local LibDeflate = LibStub("LibDeflate")
-local RqLoot = LibStub("AceAddon-3.0"):GetAddon("RqLoot")
+local AQLoot = LibStub("AceAddon-3.0"):GetAddon("AQLoot")
 
 local Protocol = {}
-RqLoot.Protocol = Protocol
+AQLoot.Protocol = Protocol
 local COMPRESS_OPTIONS = { level = 3 }
 
 -- Lua APIs
@@ -129,7 +129,7 @@ Protocol.COMMAND = {
   -- owner's own rank can't send to OFFICER AND the live raid roster already
   -- shows another trusted officer present (Master:GetTrustedOfficerGuids,
   -- deterministic -- no point asking into a raid with no possible
-  -- volunteer). Qualifying = IsTrustedOfficer(RqLoot.player), the exact
+  -- volunteer). Qualifying = IsTrustedOfficer(AQLoot.player), the exact
   -- same check CanUseOfficerChat itself makes. A non-officer, or a normal
   -- SESSION_START without the flag, does nothing: silent, no reply. Bare
   -- ack, same shape as VACK -- no payload, just proof one qualifying
@@ -163,10 +163,10 @@ Protocol.COMMAND = {
   HISTORY_SYNC_DELTA_REPLY = "HISTORY_SYNC_DELTA_REPLY",
 
   -- Manual, raid-leader/assistant/ML-only broadcast (Options.lua's "Broadcast
-  -- to Raid" button, gated by the same RqLoot:CanPublishSession authority
+  -- to Raid" button, gated by the same AQLoot:CanPublishSession authority
   -- check as starting a session) -- a raid-wide rule per item quality for
   -- Blizzard's own Group Loot Need/Greed/Pass popup, entirely independent of
-  -- RqLoot sessions/bids. No payload schema needed (small, infrequent,
+  -- AQLoot sessions/bids. No payload schema needed (small, infrequent,
   -- plain keyed table rides LibSerialize as-is). See Core/LootRoll.lua.
   LOOT_ROLL_POLICY = "LOOT_ROLL_POLICY",
 }
@@ -212,7 +212,7 @@ local COMMAND_PRIORITY = {
   -- Matches BID_REQUEST above -- same logical action (an officer's vote
   -- click), shouldn't sit behind ordinary NORMAL-tier traffic in the
   -- coalesced app-level queue (up to messageInterval per drain tick, and
-  -- Titan Reforged realms widen that to 2s -- see RqLoot:OnEnable) just
+  -- Titan Reforged realms widen that to 2s -- see AQLoot:OnEnable) just
   -- because votes happen to be lower-volume than bids.
   [Protocol.COMMAND.VOTE_REQUEST] = Protocol.PRIORITY.ALERT,
   [Protocol.COMMAND.VOTE_APPLIED] = Protocol.PRIORITY.NORMAL,
@@ -393,7 +393,7 @@ end
 -- Legacy numeric bid values map into semantic IDs for local migration only.
 -- The legacy protocol never had a Main/Alt split for PvP/Offspec, so both
 -- directions collapse onto "Main" as the reasonable default -- this is a
--- detect-only path (see RqLoot:OnInitialize), not a live mutation channel,
+-- detect-only path (see AQLoot:OnInitialize), not a live mutation channel,
 -- so the imprecision here doesn't affect real bidding.
 -- The legacy flat "Offspec"(6) code has no tree concept -- map it to an
 -- arbitrary representative tree value (detect-only path, see above).
@@ -464,8 +464,8 @@ function Protocol:GetBidText(bid)
   if type(semantic) == "string" and self.BID_TEXT[semantic] then
     return self.BID_TEXT[semantic]
   end
-  if type(bid) == "number" and RqLoot.BID_TEXT[bid] then
-    return RqLoot.BID_TEXT[bid]
+  if type(bid) == "number" and AQLoot.BID_TEXT[bid] then
+    return AQLoot.BID_TEXT[bid]
   end
   return "Unknown Bid"
 end
@@ -767,7 +767,7 @@ end
 function Protocol:DecodeItem(encoded)
   if type(encoded) ~= "table" or not encoded.itemId or not encoded.blizzardItemId then return nil end
 
-  local item = RqLoot.Item:CreateForId(encoded.blizzardItemId, encoded.suffixId)
+  local item = AQLoot.Item:CreateForId(encoded.blizzardItemId, encoded.suffixId)
   if not item then return nil end
 
   item.itemId = encoded.itemId

@@ -1,7 +1,7 @@
-local RqLoot = LibStub("AceAddon-3.0"):GetAddon("RqLoot")
+local AQLoot = LibStub("AceAddon-3.0"):GetAddon("AQLoot")
 
 local History = {}
-RqLoot.History = History
+AQLoot.History = History
 
 -- Lua APIs
 local type, tostring, string = type, tostring, string
@@ -49,7 +49,7 @@ function History:EnsureLoaded()
 
   if not loadWarned then
     loadWarned = true
-    RqLoot:Error("History: Core/HistoryStore.lua did not load -- loot awards won't be recorded to persistent history this session.")
+    AQLoot:Error("History: Core/HistoryStore.lua did not load -- loot awards won't be recorded to persistent history this session.")
   end
   return false
 end
@@ -129,7 +129,7 @@ function History:RecordSighting(link)
   if not History.IsTrackedLoot(link) then return end
   local mapID = CurrentRaidMapID()
   if not mapID then return end
-  local itemId = RqLoot.Protocol:ExtractItemId(link)
+  local itemId = AQLoot.Protocol:ExtractItemId(link)
   if itemId then
     self.payload:RecordSighting(itemId, mapID, Now())
   end
@@ -146,8 +146,8 @@ function History:RecordSightingsFromText(text)
   end
 end
 
--- Private frame, not RqLoot:RegisterEvent -- AceEvent allows one handler
--- per event per object, and Master already owns RqLoot's CHAT_MSG_LOOT
+-- Private frame, not AQLoot:RegisterEvent -- AceEvent allows one handler
+-- per event per object, and Master already owns AQLoot's CHAT_MSG_LOOT
 -- (auto-add). Same reasoning as TradeTimers' own event frame.
 local sightingFrame = CreateFrame("Frame")
 sightingFrame:RegisterEvent("CHAT_MSG_LOOT")
@@ -186,7 +186,7 @@ local CLASS_ID_BY_FILE = {
 -- in the generation half of that string -- one more cheap number, same
 -- cost class as `t`, no new identifier scheme invented.
 local function ExtractSessionEpoch(sessionId)
-  local _, generation = RqLoot.Identity:ParseSessionId(sessionId)
+  local _, generation = AQLoot.Identity:ParseSessionId(sessionId)
   local epoch = generation and generation:match("^(%d+)")
   return epoch and tonumber(epoch)
 end
@@ -213,13 +213,13 @@ function History:RecordAward(item, winner, reason, sessionId)
   -- Identity:Resolve) -- nil if the winner isn't currently resolvable
   -- (already left the raid, cross-realm/pug not in the guild cache). The
   -- history browser falls back to a plain icon-less row for those.
-  local identityEntry = RqLoot.Identity and RqLoot.Identity:Resolve(winner)
+  local identityEntry = AQLoot.Identity and AQLoot.Identity:Resolve(winner)
   local classFile = identityEntry and identityEntry.classFile
   local classId = classFile and CLASS_ID_BY_FILE[classFile]
 
   -- Forever: the stored name is the full two-part "First Last" name.
-  local shortWinner = RqLoot.Identity:GetFullName(winner) or winner
-  local disenchanted = reason == RqLoot.Protocol.ASSIGNMENT.DISENCHANT
+  local shortWinner = AQLoot.Identity:GetFullName(winner) or winner
+  local disenchanted = reason == AQLoot.Protocol.ASSIGNMENT.DISENCHANT
 
   -- One row per dropped item per session: s (session) + k (the item's slot
   -- in that session, unique even for two identical tokens). A reassignment,
@@ -240,7 +240,7 @@ function History:RecordAward(item, winner, reason, sessionId)
   -- entirely from this client's own observations plus the award
   -- notification it already receives -- nothing history-specific is sent
   -- by the ML or anyone else.
-  local itemId = RqLoot.Protocol:ExtractItemId(item.link)
+  local itemId = AQLoot.Protocol:ExtractItemId(item.link)
   local sighting = self.payload.GetSighting and self.payload:GetSighting(itemId, Now(), SIGHTING_MAX_AGE)
   if not sighting then return end
 
@@ -266,7 +266,7 @@ function History:RecordReopen(item, sessionId)
 end
 
 -- Manual backfill (GUI.lua's history "Add Entry" dialog) for an award that
--- never went through RqLoot's real assign flow -- missed while the addon
+-- never went through AQLoot's real assign flow -- missed while the addon
 -- glitched, distributed entirely outside the addon, that kind of thing.
 -- Deliberately separate from RecordAward rather than a flag on it: there's
 -- no session, no zone (see GUI.lua's entry.manual bypass of the raid-only
@@ -275,20 +275,20 @@ end
 function History:RecordManualAward(itemLink, winner, reason)
   if not self.payload or not itemLink or not winner then return end
 
-  local identityEntry = RqLoot.Identity and RqLoot.Identity:Resolve(winner)
+  local identityEntry = AQLoot.Identity and AQLoot.Identity:Resolve(winner)
   local classFile = identityEntry and identityEntry.classFile
   local classId = classFile and CLASS_ID_BY_FILE[classFile]
-  local shortWinner = RqLoot.Identity:GetFullName(winner) or winner
+  local shortWinner = AQLoot.Identity:GetFullName(winner) or winner
 
-  local addedBy = (RqLoot.Identity and RqLoot.Identity:GetLocalFullName()) or RqLoot.player
+  local addedBy = (AQLoot.Identity and AQLoot.Identity:GetLocalFullName()) or AQLoot.player
   local shortAddedBy = addedBy
 
   self.payload:RecordAward({
     t = Now(),
-    i = RqLoot.Protocol:ExtractItemId(itemLink),
+    i = AQLoot.Protocol:ExtractItemId(itemLink),
     w = shortWinner,
     c = classId,
-    d = reason == RqLoot.Protocol.ASSIGNMENT.DISENCHANT,
+    d = reason == AQLoot.Protocol.ASSIGNMENT.DISENCHANT,
     m = true,
     mb = shortAddedBy,
   })
@@ -338,7 +338,7 @@ end
 -- additively and skips exact-duplicate rows already present. Correct and
 -- simple given one session's award count is small (tens, not thousands)
 -- and this path is explicitly not realtime.
-local COMMAND = RqLoot.Protocol.COMMAND
+local COMMAND = AQLoot.Protocol.COMMAND
 local SYNC_DELTA_TIMEOUT_SECONDS = 5
 
 -- [sessionEpoch] = { haveList = {sender, ...}, tryIndex = 1, needed = N, resolved = bool }
@@ -370,11 +370,11 @@ function History:AskPeerForDelta(sessionEpoch)
   local target = pending.haveList[pending.tryIndex]
   if not target then
     pending.resolved = true
-    RqLoot:Info("History sync: nobody responded with the missing awards for that session.")
+    AQLoot:Info("History sync: nobody responded with the missing awards for that session.")
     return
   end
 
-  RqLoot:WhisperProtocol(COMMAND.HISTORY_SYNC_DELTA_REQUEST, nil, nil, nil, { s = sessionEpoch }, target)
+  AQLoot:WhisperProtocol(COMMAND.HISTORY_SYNC_DELTA_REQUEST, nil, nil, nil, { s = sessionEpoch }, target)
 
   C_Timer.NewTimer(SYNC_DELTA_TIMEOUT_SECONDS, function()
     if pending.resolved then return end
@@ -388,11 +388,11 @@ end
 function History:RequestSync(sessionEpoch)
   if not sessionEpoch then return end
   pendingSyncRequests[sessionEpoch] = { haveList = {}, tryIndex = 1, needed = CountForSession(sessionEpoch) }
-  RqLoot:BroadcastProtocol(COMMAND.HISTORY_SYNC_QUERY, nil, nil, nil, {
+  AQLoot:BroadcastProtocol(COMMAND.HISTORY_SYNC_QUERY, nil, nil, nil, {
     s = sessionEpoch,
     n = pendingSyncRequests[sessionEpoch].needed,
   })
-  RqLoot:Info("History sync: checking who has more...")
+  AQLoot:Info("History sync: checking who has more...")
 end
 
 -- Every distinct session key on record locally, newest first -- feeds the
@@ -435,26 +435,26 @@ local function MergeRows(sessionEpoch, rows)
       merged = merged + 1
     end
   end
-  RqLoot:Info(string.format("History sync: merged %d missing award(s).", merged))
+  AQLoot:Info(string.format("History sync: merged %d missing award(s).", merged))
   -- Refresh the browser window if it's currently open (Core/GUI.lua).
-  local window = _G["RqLootHistory"]
-  if window and window.frame and window.frame:IsShown() and RqLoot.GUI and RqLoot.GUI.RefreshHistoryWindow then
-    RqLoot.GUI:RefreshHistoryWindow(window)
+  local window = _G["AQLootHistory"]
+  if window and window.frame and window.frame:IsShown() and AQLoot.GUI and AQLoot.GUI.RefreshHistoryWindow then
+    AQLoot.GUI:RefreshHistoryWindow(window)
   end
 end
 
 -- 1. Someone else is asking "does anyone have more than N for session S".
-RqLoot:AddCommandHandler(COMMAND.HISTORY_SYNC_QUERY, function(sender, envelope)
+AQLoot:AddCommandHandler(COMMAND.HISTORY_SYNC_QUERY, function(sender, envelope)
   local payload = envelope.payload or {}
-  if RqLoot.Identity:IsSamePlayer(sender, RqLoot.player) then return end
+  if AQLoot.Identity:IsSamePlayer(sender, AQLoot.player) then return end
   if CountForSession(payload.s) > (payload.n or 0) then
-    RqLoot:WhisperProtocol(COMMAND.HISTORY_SYNC_HAVE, nil, nil, nil, { s = payload.s }, sender)
+    AQLoot:WhisperProtocol(COMMAND.HISTORY_SYNC_HAVE, nil, nil, nil, { s = payload.s }, sender)
   end
 end)
 
 -- 2. An "I do" ack arrived -- only the first one (per session) triggers
 -- anything; later ones are just recorded as fallback candidates.
-RqLoot:AddCommandHandler(COMMAND.HISTORY_SYNC_HAVE, function(sender, envelope)
+AQLoot:AddCommandHandler(COMMAND.HISTORY_SYNC_HAVE, function(sender, envelope)
   local payload = envelope.payload or {}
   local pending = pendingSyncRequests[payload.s]
   if not pending or pending.resolved then return end
@@ -465,16 +465,16 @@ RqLoot:AddCommandHandler(COMMAND.HISTORY_SYNC_HAVE, function(sender, envelope)
 end)
 
 -- 3. Someone whispered asking for this client's rows for session S.
-RqLoot:AddCommandHandler(COMMAND.HISTORY_SYNC_DELTA_REQUEST, function(sender, envelope)
+AQLoot:AddCommandHandler(COMMAND.HISTORY_SYNC_DELTA_REQUEST, function(sender, envelope)
   local payload = envelope.payload or {}
-  RqLoot:WhisperProtocol(COMMAND.HISTORY_SYNC_DELTA_REPLY, nil, nil, nil, {
+  AQLoot:WhisperProtocol(COMMAND.HISTORY_SYNC_DELTA_REPLY, nil, nil, nil, {
     s = payload.s,
     rows = RowsForSession(payload.s),
   }, sender)
 end)
 
 -- 4. The actual delta came back.
-RqLoot:AddCommandHandler(COMMAND.HISTORY_SYNC_DELTA_REPLY, function(sender, envelope)
+AQLoot:AddCommandHandler(COMMAND.HISTORY_SYNC_DELTA_REPLY, function(sender, envelope)
   local payload = envelope.payload or {}
   local pending = pendingSyncRequests[payload.s]
   if not pending or pending.resolved then return end

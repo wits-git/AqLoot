@@ -1,4 +1,4 @@
-local RqLoot = LibStub("AceAddon-3.0"):GetAddon("RqLoot")
+local AQLoot = LibStub("AceAddon-3.0"):GetAddon("AQLoot")
 
 -- Lua APIs
 local _G, pairs, ipairs, setmetatable, table, tonumber, string, pcall =
@@ -22,15 +22,15 @@ local CreateFrame, WorldFrame, UIParent = CreateFrame, WorldFrame, UIParent
 
 local Item = {}
 Item.__index = Item
-RqLoot.Item = Item
+AQLoot.Item = Item
 
 -- Separate tooltips: class scans must not Hide()/SetHyperlink the trade-timer
 -- tooltip or Add All / IsTradeable loses BIND_TRADE_TIME_REMAINING lines.
 -- https://wowpedia.fandom.com/wiki/UIOBJECT_GameTooltip
-local Tooltip = CreateFrame("GameTooltip", "RqLootItemTooltip", nil, "GameTooltipTemplate")
+local Tooltip = CreateFrame("GameTooltip", "AQLootItemTooltip", nil, "GameTooltipTemplate")
 Tooltip:SetOwner(WorldFrame, "ANCHOR_NONE")
 
-local ClassTooltip = CreateFrame("GameTooltip", "RqLootClassTooltip", nil, "GameTooltipTemplate")
+local ClassTooltip = CreateFrame("GameTooltip", "AQLootClassTooltip", nil, "GameTooltipTemplate")
 ClassTooltip:SetOwner(WorldFrame, "ANCHOR_NONE")
 
 -- Localized duration patterns -> seconds (same approach as Gargul)
@@ -180,7 +180,7 @@ function Item.ScanClassesAllowedMask(link)
   end
 
   for i = 1, lineCount do
-    local fontString = _G["RqLootClassTooltipTextLeft"..i]
+    local fontString = _G["AQLootClassTooltipTextLeft"..i]
     local text = fontString and fontString:GetText() or ""
     local classesText = text:match(pattern)
     if classesText then
@@ -220,7 +220,7 @@ function Item:CreateForLink(itemLink)
   }
   setmetatable(item, Item)
 
-  RqLoot:AddMessageSystem(item)
+  AQLoot:AddMessageSystem(item)
 
   -- GetItemInfo returns nil if the item has not yet been cached. Checked
   -- via GetItemInfo itself, not C_Item.IsItemDataCachedByID -- Autobid's
@@ -283,7 +283,7 @@ function Item:CreateForId(itemId, suffixId)
   }
   setmetatable(item, Item)
 
-  RqLoot:AddMessageSystem(item)
+  AQLoot:AddMessageSystem(item)
 
   local lookupKey = itemId
   if suffixId and suffixId ~= 0 then
@@ -323,7 +323,7 @@ end
 function Item:PopulateStaticProperties(link, name, lookupKey)
   self.name, self.link, self.quality, self.ilvl, self.minLevel, _, _, _, self.equipLoc, self.texture, _, self.classId, self.subclassId = GetItemInfo(lookupKey or self.id)
   if not self.name then
-    RqLoot:Error("Invalid itemId", self.id)
+    AQLoot:Error("Invalid itemId", self.id)
   end
 
   -- To handle items with variable suffixes, if is passed directly from the container item,
@@ -335,7 +335,7 @@ function Item:PopulateStaticProperties(link, name, lookupKey)
   -- (Add All) never stomp the trade-timer tooltip.
   self.classesAllowedMask = nil
 
-  self:FireMessage(RqLoot.MESSAGE.ON_CHANGE)
+  self:FireMessage(AQLoot.MESSAGE.ON_CHANGE)
 end
 
 local function ParseDurationSeconds(text)
@@ -391,7 +391,7 @@ function Item.GetContainerTradeTimeRemaining(bag, slot)
   local timeRemainingLine
   local itemIsSoulBound = false
   for i = 1, lineCount do
-    local fontString = _G["RqLootItemTooltipTextLeft"..i]
+    local fontString = _G["AQLootItemTooltipTextLeft"..i]
     local text = fontString and fontString:GetText() or ""
 
     if text == ITEM_SOULBOUND then
@@ -429,7 +429,7 @@ function Item:IsTradeable()
 end
 
 function Item:GetStatus()
-  return self.info and self.info.status or RqLoot.STATUS.NONE
+  return self.info and self.info.status or AQLoot.STATUS.NONE
 end
 
 function Item:SetStatus(status)
@@ -437,7 +437,7 @@ function Item:SetStatus(status)
   if status ~= info.status then
     info.status = status
     self.info = info
-    self:FireMessage(RqLoot.MESSAGE.ON_CHANGE)
+    self:FireMessage(AQLoot.MESSAGE.ON_CHANGE)
   end
 end
 
@@ -475,16 +475,16 @@ function Item:SetWinner(winner)
     info.winner = winner
 
     if winner then
-      info.status = RqLoot.STATUS.ASSIGNED
+      info.status = AQLoot.STATUS.ASSIGNED
       info.reopened = false
-    elseif info.status == RqLoot.STATUS.ASSIGNED then
+    elseif info.status == AQLoot.STATUS.ASSIGNED then
       -- Re-open for bidding: clearing the winner should un-award it too.
-      info.status = RqLoot.STATUS.BIDDING
+      info.status = AQLoot.STATUS.BIDDING
       info.reopened = true
     end
 
     self.info = info
-    self:FireMessage(RqLoot.MESSAGE.ON_CHANGE)
+    self:FireMessage(AQLoot.MESSAGE.ON_CHANGE)
   end
 end
 
@@ -563,11 +563,11 @@ function Item:LocationInInventory(filter)
 end
 
 function Item:Encode()
-  return table.concat({ self.link, self.info.status, self.info.winner }, RqLoot.SEPARATOR.ELEMENT)
+  return table.concat({ self.link, self.info.status, self.info.winner }, AQLoot.SEPARATOR.ELEMENT)
 end
 
 function Item:Decode(encodedStr)
-  local elements = RqLoot:Split(encodedStr, RqLoot.SEPARATOR.ELEMENT)
+  local elements = AQLoot:Split(encodedStr, AQLoot.SEPARATOR.ELEMENT)
 
   local item = self:CreateForLink(elements[1])
   item.info = { status = tonumber(elements[2]), winner = elements[3] }

@@ -1,8 +1,8 @@
-local RqLoot = LibStub("AceAddon-3.0"):GetAddon("RqLoot")
+local AQLoot = LibStub("AceAddon-3.0"):GetAddon("AQLoot")
 
 local MessageQueue = {}
 MessageQueue.__index = MessageQueue
-RqLoot.MessageQueue = MessageQueue
+AQLoot.MessageQueue = MessageQueue
 
 -- Lua APIs
 local setmetatable, type, table, pairs, tostring = setmetatable, type, table, pairs, tostring
@@ -19,10 +19,10 @@ local CreateObjectPool = CreateObjectPool
 
 -- Raised from 200 -- at raid scale the queue can plausibly approach the old
 -- cap purely from concurrent SESSION_SNAPSHOT resyncs (bids are ALERT
--- priority and bypass this queue entirely, see RqLoot:SendProtocol). This
+-- priority and bypass this queue entirely, see AQLoot:SendProtocol). This
 -- buys more room before the oldest-message eviction below kicks in -- it
 -- does NOT raise the drain rate (still capped at 3 sends per
--- messageInterval tick, see RqLoot.lua), so a queue that's genuinely
+-- messageInterval tick, see AQLoot.lua), so a queue that's genuinely
 -- overloaded for a sustained period still
 -- eventually backs up and evicts; this only delays that failure mode and
 -- trades it for higher worst-case latency instead. See BACKLOG_WARN_THRESHOLD
@@ -174,7 +174,7 @@ function MessageQueue:_CheckBacklog()
   if size >= BACKLOG_WARN_THRESHOLD then
     if not self._backlogWarned then
       self._backlogWarned = true
-      RqLoot:Debug(
+      AQLoot:Debug(
         "MessageQueue backlog building", size,
         "dropped="..tostring(self.dropped or 0),
         "coalesced="..tostring(self.coalesced or 0)
@@ -201,8 +201,8 @@ function MessageQueue:Enqueue(payload, channel, target, prefix, prio)
       msg.prio = prio
       msg.key = key
       self.coalesced = (self.coalesced or 0) + 1
-      if RqLoot.EnsureMessageDrain then
-        RqLoot:EnsureMessageDrain()
+      if AQLoot.EnsureMessageDrain then
+        AQLoot:EnsureMessageDrain()
       end
       return
     end
@@ -230,7 +230,7 @@ function MessageQueue:Enqueue(payload, channel, target, prefix, prio)
     if dropIndex == self.head then
       self.head = self.head + 1
     end
-    RqLoot:Debug("MessageQueue dropped oldest low-priority message", self:Size())
+    AQLoot:Debug("MessageQueue dropped oldest low-priority message", self:Size())
   end
 
   self.tail = self.tail + 1
@@ -248,8 +248,8 @@ function MessageQueue:Enqueue(payload, channel, target, prefix, prio)
 
   self:_CheckBacklog()
 
-  if RqLoot.EnsureMessageDrain then
-    RqLoot:EnsureMessageDrain()
+  if AQLoot.EnsureMessageDrain then
+    AQLoot:EnsureMessageDrain()
   end
 end
 
@@ -352,7 +352,7 @@ function MessageQueue:PurgeCommand(sessionId, command)
       -- queued silently deleted it -- the viewer's rejoin then had nothing
       -- to restore votes from.
       local isBroadcastLike = not msg.target
-        or (RqLoot.Identity and RqLoot.Identity:IsSamePlayer(msg.target, RqLoot.player))
+        or (AQLoot.Identity and AQLoot.Identity:IsSamePlayer(msg.target, AQLoot.player))
       if isBroadcastLike then
         self:_ReleaseIndex(i)
       end
@@ -361,4 +361,4 @@ function MessageQueue:PurgeCommand(sessionId, command)
   self:_Compact()
 end
 
-RqLoot.messageQueue = MessageQueue:Create()
+AQLoot.messageQueue = MessageQueue:Create()

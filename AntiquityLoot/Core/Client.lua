@@ -1,9 +1,9 @@
 local AceGUI = LibStub("AceGUI-3.0")
-local RqLoot = LibStub("AceAddon-3.0"):GetAddon("RqLoot")
+local AQLoot = LibStub("AceAddon-3.0"):GetAddon("AQLoot")
 
 local Client = {}
 Client.__index = Client
-RqLoot.Client = Client
+AQLoot.Client = Client
 
 -- Distinct RegisterCallback identities for BindOwnedSession's two ADD_ITEM
 -- subscriptions -- real CallbackHandler-1.0 keys a registration by whatever
@@ -60,11 +60,11 @@ local BID_BATCH_CEILING = 2.5
 -- match the tier buttons) -- that's +14 each added straight to the row's
 -- fixed footprint, so the floor has to grow by the same amount or the
 -- widened icons clip/bleed past the window's minimum width.
-local CLIENT_WINDOW_MIN_WIDTH = 670
+local CLIENT_WINDOW_MIN_WIDTH = 400
 -- Caps how wide the window can be dragged, to roughly where the name column
 -- (ItemRow.lua's NAME_MIN_WIDTH..NAME_MAX_WIDTH) maxes out, so widening past
 -- that doesn't just add pointless trailing blank space after the buttons.
-local CLIENT_WINDOW_MAX_WIDTH = 840
+local CLIENT_WINDOW_MAX_WIDTH = 1200
 
 -- CLIENT_WINDOW_MIN_WIDTH is in outer-window space (what SetMinResize/SetWidth
 -- take), but ItemRow.lua's LayoutRightControls compares minContainerWidth
@@ -111,7 +111,7 @@ local TIER_BUTTONS = {
 }
 
 -- Offspec is split into two buttons whose icon/label are derived from the
--- player's 2nd/3rd-ranked talent trees by points spent (RqLoot:GetTalentRanking,
+-- player's 2nd/3rd-ranked talent trees by points spent (AQLoot:GetTalentRanking,
 -- the top tree is assumed to be the player's main spec). Both still submit
 -- the same wire-level MAIN_OFFSPEC/ALT_OFFSPEC value (via
 -- GetSemanticBidForTier) -- the split is a client-side label/icon affordance
@@ -213,15 +213,15 @@ function Client:Create()
     -- A later OPEN_CLIENT nudge for that session must not force it back open;
     -- only an explicit reopen (Show/Toggle) clears the entry.
     dismissedSessionIds = {},
-    filter = RqLoot.Filter:CreateComposite(),
-    classFilter = RqLoot.Filter:CreateForPlayerClassId(RqLoot.playerClass),
+    filter = AQLoot.Filter:CreateComposite(),
+    classFilter = AQLoot.Filter:CreateForPlayerClassId(AQLoot.playerClass),
     equippedGear = {},
     pendingBidRequests = {}, -- requestId -> { sessionId, itemId, bid }
     pendingBidByItem = {}, -- sessionId#itemId -> requestId
     nextBidRequestId = 1,
   }
   setmetatable(client, Client)
-  client.selectedFilter = RqLoot.Filter:CreateForSelected(client)
+  client.selectedFilter = AQLoot.Filter:CreateForSelected(client)
   client.listItemFilter = {
     Evaluate = function(_, item)
       if not item then return false end
@@ -230,8 +230,8 @@ function Client:Create()
       local session = client.activeSession
       if not session then return true end
       local listedInfo = nil
-      if session:IsLocallyOwned() and RqLoot.rollPanel and RqLoot.rollPanel.GetListedItemStatus then
-        listedInfo = RqLoot.rollPanel:GetListedItemStatus(session, item)
+      if session:IsLocallyOwned() and AQLoot.rollPanel and AQLoot.rollPanel.GetListedItemStatus then
+        listedInfo = AQLoot.rollPanel:GetListedItemStatus(session, item)
       elseif client.listedItemStatus and client.listedItemStatus[session.sessionId] then
         listedInfo = client.listedItemStatus[session.sessionId][item.itemId]
       end
@@ -240,59 +240,59 @@ function Client:Create()
   }
 
   -- Protocol v2 lifecycle
-  local P = RqLoot.Protocol.COMMAND
-  RqLoot:AddCommandHandler(P.SESSION_START, function(sender, envelope)
+  local P = AQLoot.Protocol.COMMAND
+  AQLoot:AddCommandHandler(P.SESSION_START, function(sender, envelope)
     client:OnProtocolSessionStart(sender, envelope)
   end)
-  RqLoot:AddCommandHandler(P.SESSION_PRELOAD_BEGIN, function(sender, envelope)
+  AQLoot:AddCommandHandler(P.SESSION_PRELOAD_BEGIN, function(sender, envelope)
     client:OnProtocolPreloadBegin(sender, envelope)
   end)
-  RqLoot:AddCommandHandler(P.SESSION_END, function(sender, envelope)
+  AQLoot:AddCommandHandler(P.SESSION_END, function(sender, envelope)
     client:OnProtocolSessionEnd(envelope.sessionId)
   end)
-  RqLoot:AddCommandHandler(P.ITEM_ADDED, function(sender, envelope)
+  AQLoot:AddCommandHandler(P.ITEM_ADDED, function(sender, envelope)
     client:OnProtocolRemoteItemAdded(sender, envelope)
   end)
-  RqLoot:AddCommandHandler(P.ITEM_ADDED_BATCH, function(sender, envelope)
+  AQLoot:AddCommandHandler(P.ITEM_ADDED_BATCH, function(sender, envelope)
     client:OnProtocolRemoteItemAddedBatch(sender, envelope)
   end)
-  RqLoot:AddCommandHandler(P.ITEM_REMOVED, function(sender, envelope)
+  AQLoot:AddCommandHandler(P.ITEM_REMOVED, function(sender, envelope)
     client:OnProtocolRemoteItemRemoved(sender, envelope)
   end)
-  RqLoot:AddCommandHandler(P.ASSIGN_ITEM, function(sender, envelope)
+  AQLoot:AddCommandHandler(P.ASSIGN_ITEM, function(sender, envelope)
     client:OnProtocolRemoteAssignItem(sender, envelope)
   end)
-  RqLoot:AddCommandHandler(P.ASSIGN_ITEM_BATCH, function(sender, envelope)
+  AQLoot:AddCommandHandler(P.ASSIGN_ITEM_BATCH, function(sender, envelope)
     client:OnProtocolRemoteAssignItemBatch(sender, envelope)
   end)
-  RqLoot:AddCommandHandler(P.REOPEN_ITEM, function(sender, envelope)
+  AQLoot:AddCommandHandler(P.REOPEN_ITEM, function(sender, envelope)
     client:OnProtocolRemoteReopenItem(sender, envelope)
   end)
-  RqLoot:AddCommandHandler(P.SESSION_SNAPSHOT, function(sender, envelope)
+  AQLoot:AddCommandHandler(P.SESSION_SNAPSHOT, function(sender, envelope)
     client:OnProtocolSessionStart(sender, envelope)
   end)
-  RqLoot:AddCommandHandler(P.SESSION_INVITE, function(sender, envelope)
+  AQLoot:AddCommandHandler(P.SESSION_INVITE, function(sender, envelope)
     client:OnProtocolSessionInvite(sender, envelope)
   end)
-  RqLoot:AddCommandHandler(P.OPEN_CLIENT, function(sender, envelope)
+  AQLoot:AddCommandHandler(P.OPEN_CLIENT, function(sender, envelope)
     client:OnProtocolOpenClient(sender, envelope)
   end)
   -- BID_REQUEST is a RAID broadcast now -- Master.lua has its own separate
   -- handler on this same command (applies when it owns the session,
   -- Master:OnProtocolBidRequest); this one is every OTHER client applying
   -- someone else's bid straight off the broadcast. Both run unconditionally
-  -- (see RqLoot:AddCommandHandler).
-  RqLoot:AddCommandHandler(P.BID_REQUEST, function(sender, envelope)
+  -- (see AQLoot:AddCommandHandler).
+  AQLoot:AddCommandHandler(P.BID_REQUEST, function(sender, envelope)
     client:OnProtocolRemoteBidRequest(sender, envelope)
   end)
-  RqLoot:AddCommandHandler(P.BID_REQUEST_BATCH, function(sender, envelope)
+  AQLoot:AddCommandHandler(P.BID_REQUEST_BATCH, function(sender, envelope)
     client:OnProtocolRemoteBidRequestBatch(sender, envelope)
   end)
-  RqLoot:AddCommandHandler(P.PUBLIC_ROLL_REQUEST, function(sender, envelope)
+  AQLoot:AddCommandHandler(P.PUBLIC_ROLL_REQUEST, function(sender, envelope)
     client:OnProtocolPublicRollRequest(sender, envelope)
   end)
 
-  RqLoot:RegisterEvent("PLAYER_EQUIPMENT_CHANGED", function(_, slot)
+  AQLoot:RegisterEvent("PLAYER_EQUIPMENT_CHANGED", function(_, slot)
     client:UpdateEquippedGear(tonumber(slot))
   end)
   C_Timer.After(1, function() client:UpdateEquippedGear() end)
@@ -312,7 +312,7 @@ function Client:IndexSession(session)
     self.sessions[session.owner] = session
   end
   if session:IsLocallyOwned() then
-    self.sessions[RqLoot.player] = session
+    self.sessions[AQLoot.player] = session
   end
 end
 
@@ -324,7 +324,7 @@ function Client:UnindexSession(session)
   if session.owner then self.sessions[session.owner] = nil end
   if session.ownerName then self.sessions[session.ownerName] = nil end
   if session:IsLocallyOwned() then
-    self.sessions[RqLoot.player] = nil
+    self.sessions[AQLoot.player] = nil
   end
 end
 
@@ -373,21 +373,21 @@ function Client:BindOwnedSession(session)
   -- the others. See the matching comment in Master:AttachSessionCallbacks.
   if not session.clientBidHooked then
     session.clientBidHooked = true
-    session.RegisterCallback(self, RqLoot.MESSAGE.BID_ITEM, function(_, bidSession, item, bid, bidder)
+    session.RegisterCallback(self, AQLoot.MESSAGE.BID_ITEM, function(_, bidSession, item, bid, bidder)
       self:OnLocalBidApplied(bidSession, item, bid, bidder)
     end)
   end
 
   if not session.clientAutopassHooked then
     session.clientAutopassHooked = true
-    session.RegisterCallback(ADD_ITEM_AUTOPASS_KEY, RqLoot.MESSAGE.ADD_ITEM, function(_, addSession)
+    session.RegisterCallback(ADD_ITEM_AUTOPASS_KEY, AQLoot.MESSAGE.ADD_ITEM, function(_, addSession)
       self:ScheduleAutopass(addSession)
     end)
   end
 
   if not session.clientAutobidHooked then
     session.clientAutobidHooked = true
-    session.RegisterCallback(ADD_ITEM_AUTOBID_KEY, RqLoot.MESSAGE.ADD_ITEM, function(_, addSession)
+    session.RegisterCallback(ADD_ITEM_AUTOBID_KEY, AQLoot.MESSAGE.ADD_ITEM, function(_, addSession)
       self:ScheduleAutobid(addSession)
     end)
   end
@@ -469,9 +469,9 @@ end
 -- key from this compact form.
 function Client:CleanItemString(link)
   if not link then return nil end
-  local itemId = RqLoot.Protocol:ExtractItemId(link)
+  local itemId = AQLoot.Protocol:ExtractItemId(link)
   if not itemId then return nil end
-  local suffixId = RqLoot.Protocol:ExtractSuffixId(link)
+  local suffixId = AQLoot.Protocol:ExtractSuffixId(link)
   return suffixId and (itemId..":"..suffixId) or tostring(itemId)
 end
 
@@ -497,9 +497,9 @@ function Client:BuildLootAckPayload(session, onlyItemIds)
   if #entries == 0 then return nil end
 
   return {
-    guid = RqLoot.Identity:GetLocalGuid(),
-    name = RqLoot.Identity:GetLocalFullName() or RqLoot.player,
-    classId = RqLoot.playerClass,
+    guid = AQLoot.Identity:GetLocalGuid(),
+    name = AQLoot.Identity:GetLocalFullName() or AQLoot.player,
+    classId = AQLoot.playerClass,
     entries = entries,
   }
 end
@@ -513,9 +513,9 @@ function Client:SendLootAck(session, onlyItemIds)
   if not payload then return end
 
   if session:IsLocallyOwned() then
-    if RqLoot.master and RqLoot.master.ApplyLootAck then
-      RqLoot.master:ApplyLootAck(
-        RqLoot.Identity:GetLocalFullName() or RqLoot.player,
+    if AQLoot.master and AQLoot.master.ApplyLootAck then
+      AQLoot.master:ApplyLootAck(
+        AQLoot.Identity:GetLocalFullName() or AQLoot.player,
         session,
         payload
       )
@@ -529,8 +529,8 @@ function Client:SendLootAck(session, onlyItemIds)
   -- SESSION_SNAPSHOT as an officer-exclusive field. Queued at LOOT_ACK's
   -- own registered NORMAL priority (not Immediate/ALERT) -- comparison
   -- data isn't time-critical the way a bid confirmation is.
-  RqLoot:BroadcastProtocol(
-    RqLoot.Protocol.COMMAND.LOOT_ACK,
+  AQLoot:BroadcastProtocol(
+    AQLoot.Protocol.COMMAND.LOOT_ACK,
     session.sessionId,
     session.itemRevision or 0,
     nil,
@@ -559,10 +559,10 @@ function Client:ScheduleLootAck(session, itemId)
     bucket.handle = nil
     self._lootAckPending[session.sessionId] = nil
     local live = self.sessionsById[session.sessionId]
-    if not live and RqLoot.master and RqLoot.master.ownSession
-      and RqLoot.master.ownSession.sessionId == session.sessionId
+    if not live and AQLoot.master and AQLoot.master.ownSession
+      and AQLoot.master.ownSession.sessionId == session.sessionId
     then
-      live = RqLoot.master.ownSession
+      live = AQLoot.master.ownSession
     end
     if not live or live.preloading then return end
     local only = (not bucket.all and next(bucket.itemIds)) and bucket.itemIds or nil
@@ -575,7 +575,7 @@ function Client:CreateWindow()
   -- row + item row + scrollbar reserve). minHeight/defaultHeight default to
   -- 300/500 (GUI.lua) -- far too tall now that the window is this compact
   -- horizontally.
-  local window = RqLoot.GUI:CreateWindow("RqLootClient", "AntiquityLoot Session Client", {
+  local window = AQLoot.GUI:CreateWindow("AQLootClient", "AntiquityLoot Session Client", {
     minWidth = CLIENT_WINDOW_MIN_WIDTH, maxWidth = CLIENT_WINDOW_MAX_WIDTH,
     defaultWidth = 690,
     minHeight = 180, defaultHeight = 280,
@@ -584,9 +584,19 @@ function Client:CreateWindow()
     -- tooltip-background/dialog-box-border skin) instead.
     rclcSkin = true,
   })
-  window.content.yOffset = -52
-  local savedScale = RqLoot:GetClientScalePref()
-  window.frame:SetScale(savedScale)
+  local savedScale = AQLoot:GetClientScalePref()
+  local function ApplyContentScale(s)
+    s = math.max(0.7, math.min(1.5, tonumber(s) or 1.0))
+    window.content:SetScale(s)
+    window.content:ClearAllPoints()
+    window.content:SetPoint("TOPLEFT", window.frame, "TOPLEFT", 17 / s, -18 / s)
+    window.content:SetPoint("BOTTOMRIGHT", window.frame, "BOTTOMRIGHT", -17 / s, 43 / s)
+    window.content.yOffset = -26 / s
+    if window.content.SetClipsChildren then
+      window.content:SetClipsChildren(true)
+    end
+  end
+  ApplyContentScale(savedScale)
 
   -- GUI:CreateWindow's own "OnClose" only clears the item table -- the
   -- window's native X button (Button_OnClick, AceGUIContainer-Frame.lua)
@@ -605,58 +615,29 @@ function Client:CreateWindow()
     end
   end)
 
-  local searchField = RqLoot.SearchField:Create(window.frame)
+  -- Search box docked cleanly in the bottom status bar next to Total Items.
+  local searchField = AQLoot.SearchField:Create(window.frame)
   searchField:SetPlaceholderText("Search item...")
-  searchField:SetPoint("TOPLEFT", 20, -16)
+  searchField:SetPoint("BOTTOMLEFT", window.frame, "BOTTOMLEFT", 118, 16)
   searchField:SetWidth(145)
+  searchField:SetFrameStrata(window.frame:GetFrameStrata())
+  searchField:SetFrameLevel(window.frame:GetFrameLevel() + 20)
+  if searchField.EnableMouse then searchField:EnableMouse(true) end
   searchField:HookScript("OnTextChanged", function()
     self:ReloadTable()
     self:UpdateSessionInfo()
   end)
   self.filter:AddFilter(searchField:GetFilter())
 
-  local usableFilterButton = RqLoot.GUI:CreateSkinnableButton(window.frame)
-  usableFilterButton:SetNormalFontObject("GameFontNormalSmall2")
-  usableFilterButton:SetHighlightFontObject("GameFontHighlightSmall2")
-  usableFilterButton:SetPoint("TOPRIGHT", -16, -16)
-  usableFilterButton:SetSize(105, 22)
-  usableFilterButton:SetScript("OnClick", function() self:ToggleClassFilter(true) end)
-  usableFilterButton:SetScript("OnEnter", function(button)
-    GameTooltip:SetOwner(button, "ANCHOR_TOP")
-    GameTooltip:SetText("Hide Unusable", 1, 0.82, 0)
-    GameTooltip:AddLine("Toggle whether to hide or show items unusable for you.", 1, 1, 1, true)
-    GameTooltip:Show()
-  end)
-  usableFilterButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  window.usableFilterButton = usableFilterButton
+  -- Centered top filter strip: List Items | Selected | Unusable
+  local filterBar = CreateFrame("Frame", nil, window.frame)
+  filterBar:SetPoint("TOP", window.frame, "TOP", 0, -16)
+  filterBar:SetSize(112 + 8 + 105 + 8 + 105, 22)
 
-  local hideSelectedButton = RqLoot.GUI:CreateSkinnableButton(window.frame)
-  hideSelectedButton:SetNormalFontObject("GameFontNormalSmall2")
-  hideSelectedButton:SetHighlightFontObject("GameFontHighlightSmall2")
-  hideSelectedButton:SetPoint("RIGHT", usableFilterButton, "LEFT", -8, 0)
-  hideSelectedButton:SetSize(105, 22)
-  hideSelectedButton:SetScript("OnClick", function() self:ToggleSelectedFilter(true) end)
-  hideSelectedButton:SetScript("OnEnter", function(button)
-    GameTooltip:SetOwner(button, "ANCHOR_TOP")
-    GameTooltip:SetText("Hide Selected", 1, 0.82, 0)
-    GameTooltip:AddLine("Toggle whether to hide or show items you've selected a bid on.", 1, 1, 1, true)
-    GameTooltip:Show()
-  end)
-  hideSelectedButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  hideSelectedButton:SetText("Hide Selected")
-  window.hideSelectedButton = hideSelectedButton
-  -- self.window isn't assigned until CreateWindow() returns (same reason
-  -- roleButton sets its initial text directly below rather than via
-  -- UpdateRoleButton) -- apply the saved per-char preference directly here.
-  if RqLoot:GetHideSelectedPref() then
-    self.filter:AddFilter(self.selectedFilter)
-    hideSelectedButton:SetText("Unhide Selected")
-  end
-
-  local listFilterButton = RqLoot.GUI:CreateSkinnableButton(window.frame)
+  local listFilterButton = AQLoot.GUI:CreateSkinnableButton(filterBar)
   listFilterButton:SetNormalFontObject("GameFontNormalSmall2")
   listFilterButton:SetHighlightFontObject("GameFontHighlightSmall2")
-  listFilterButton:SetPoint("RIGHT", hideSelectedButton, "LEFT", -8, 0)
+  listFilterButton:SetPoint("LEFT", filterBar, "LEFT", 0, 0)
   listFilterButton:SetSize(112, 22)
   listFilterButton:SetText("Hide List Items")
   listFilterButton:SetScript("OnClick", function() self:ToggleListItemFilter(true) end)
@@ -668,19 +649,70 @@ function Client:CreateWindow()
   end)
   listFilterButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
   window.listFilterButton = listFilterButton
-  if RqLoot:GetHideListItemsPref() then
+  if AQLoot:GetHideListItemsPref() then
     self.filter:AddFilter(self.listItemFilter)
     listFilterButton:SetText("Show List Items")
   end
 
-  -- Row 2 of Session Client header: Scale and Text Size sliders
-  local scaleLabel = window.frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  scaleLabel:SetPoint("TOPLEFT", 20, -45)
+  local hideSelectedButton = AQLoot.GUI:CreateSkinnableButton(filterBar)
+  hideSelectedButton:SetNormalFontObject("GameFontNormalSmall2")
+  hideSelectedButton:SetHighlightFontObject("GameFontHighlightSmall2")
+  hideSelectedButton:SetPoint("LEFT", listFilterButton, "RIGHT", 8, 0)
+  hideSelectedButton:SetSize(105, 22)
+  hideSelectedButton:SetScript("OnClick", function() self:ToggleSelectedFilter(true) end)
+  hideSelectedButton:SetScript("OnEnter", function(button)
+    GameTooltip:SetOwner(button, "ANCHOR_TOP")
+    GameTooltip:SetText("Hide Selected", 1, 0.82, 0)
+    GameTooltip:AddLine("Toggle whether to hide or show items you've selected a bid on.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  hideSelectedButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  hideSelectedButton:SetText("Hide Selected")
+  window.hideSelectedButton = hideSelectedButton
+  if AQLoot:GetHideSelectedPref() then
+    self.filter:AddFilter(self.selectedFilter)
+    hideSelectedButton:SetText("Show Selected")
+  end
+
+  local usableFilterButton = AQLoot.GUI:CreateSkinnableButton(filterBar)
+  usableFilterButton:SetNormalFontObject("GameFontNormalSmall2")
+  usableFilterButton:SetHighlightFontObject("GameFontHighlightSmall2")
+  usableFilterButton:SetPoint("LEFT", hideSelectedButton, "RIGHT", 8, 0)
+  usableFilterButton:SetSize(105, 22)
+  usableFilterButton:SetScript("OnClick", function() self:ToggleClassFilter(true) end)
+  usableFilterButton:SetScript("OnEnter", function(button)
+    GameTooltip:SetOwner(button, "ANCHOR_TOP")
+    GameTooltip:SetText("Hide Unusable", 1, 0.82, 0)
+    GameTooltip:AddLine("Toggle whether to hide or show items unusable for you.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  usableFilterButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  window.usableFilterButton = usableFilterButton
+
+  -- Scale + Text sliders centered together below the bottom border,
+  -- mirroring the title pill at the top. Both commit on mouse release.
+  local pillBackdrop = {
+    bgFile = "Interface\\Buttons\\WHITE8X8",
+    edgeFile = "Interface\\Buttons\\WHITE8X8",
+    edgeSize = 1,
+    insets = { left = 0, right = 0, top = 0, bottom = 0 },
+  }
+
+  local controlsPill = CreateFrame("Frame", nil, window.frame, "BackdropTemplate")
+  controlsPill:SetPoint("TOP", window.frame, "BOTTOM", 0, -2)
+  controlsPill:SetSize(386, 24)
+  controlsPill:SetBackdrop(pillBackdrop)
+  controlsPill:SetBackdropColor(0.06, 0.08, 0.11, 0.92)
+  controlsPill:SetBackdropBorderColor(0.22, 0.28, 0.36, 0.9)
+
+  local pendingScale = savedScale
+  local scaleLabel = controlsPill:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  scaleLabel:SetPoint("LEFT", 12, 0)
   scaleLabel:SetText(string.format("Scale: %d%%", math.floor(savedScale * 100 + 0.5)))
 
-  local scaleSlider = CreateFrame("Slider", "RqLootClientScaleSlider", window.frame, "OptionsSliderTemplate")
-  scaleSlider:SetPoint("LEFT", scaleLabel, "RIGHT", 10, 0)
-  scaleSlider:SetSize(120, 14)
+  local scaleSlider = CreateFrame("Slider", "AQLootClientScaleSlider", controlsPill, "OptionsSliderTemplate")
+  scaleSlider:SetPoint("LEFT", scaleLabel, "RIGHT", 8, 0)
+  scaleSlider:SetSize(102, 14)
   scaleSlider:SetMinMaxValues(0.7, 1.5)
   scaleSlider:SetValueStep(0.05)
   scaleSlider:SetObeyStepOnDrag(true)
@@ -689,21 +721,26 @@ function Client:CreateWindow()
   if scaleSlider.High then scaleSlider.High:SetText("") end
   if scaleSlider.Text then scaleSlider.Text:SetText("") end
   scaleSlider:SetScript("OnValueChanged", function(_, value)
-    value = math.floor(value * 20 + 0.5) / 20
-    window.frame:SetScale(value)
-    scaleLabel:SetText(string.format("Scale: %d%%", math.floor(value * 100 + 0.5)))
-    RqLoot:SetClientScalePref(value)
+    pendingScale = math.floor(value * 20 + 0.5) / 20
+    scaleLabel:SetText(string.format("Scale: %d%%", math.floor(pendingScale * 100 + 0.5)))
+  end)
+  scaleSlider:SetScript("OnMouseUp", function()
+    ApplyContentScale(pendingScale)
+    AQLoot:SetClientScalePref(pendingScale)
+    window:DoLayout()
+    self:ReloadTable()
   end)
   window.scaleSlider = scaleSlider
 
-  local savedTextSize = RqLoot:GetClientTextSizePref()
-  local textSizeLabel = window.frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  textSizeLabel:SetPoint("LEFT", scaleSlider, "RIGHT", 22, 0)
-  textSizeLabel:SetText(string.format("Text Size: %d", savedTextSize))
+  local savedTextSize = AQLoot:GetClientTextSizePref()
+  local pendingTextSize = savedTextSize
+  local textSizeLabel = controlsPill:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  textSizeLabel:SetPoint("LEFT", scaleSlider, "RIGHT", 18, 0)
+  textSizeLabel:SetText(string.format("Text: %d", savedTextSize))
 
-  local textSizeSlider = CreateFrame("Slider", "RqLootClientTextSizeSlider", window.frame, "OptionsSliderTemplate")
-  textSizeSlider:SetPoint("LEFT", textSizeLabel, "RIGHT", 10, 0)
-  textSizeSlider:SetSize(120, 14)
+  local textSizeSlider = CreateFrame("Slider", "AQLootClientTextSizeSlider", controlsPill, "OptionsSliderTemplate")
+  textSizeSlider:SetPoint("LEFT", textSizeLabel, "RIGHT", 8, 0)
+  textSizeSlider:SetSize(102, 14)
   textSizeSlider:SetMinMaxValues(9, 18)
   textSizeSlider:SetValueStep(1)
   textSizeSlider:SetObeyStepOnDrag(true)
@@ -712,9 +749,11 @@ function Client:CreateWindow()
   if textSizeSlider.High then textSizeSlider.High:SetText("") end
   if textSizeSlider.Text then textSizeSlider.Text:SetText("") end
   textSizeSlider:SetScript("OnValueChanged", function(_, value)
-    value = math.floor(value + 0.5)
-    textSizeLabel:SetText(string.format("Text Size: %d", value))
-    RqLoot:SetClientTextSizePref(value)
+    pendingTextSize = math.floor(value + 0.5)
+    textSizeLabel:SetText(string.format("Text: %d", pendingTextSize))
+  end)
+  textSizeSlider:SetScript("OnMouseUp", function()
+    AQLoot:SetClientTextSizePref(pendingTextSize)
     self:ReloadTable()
   end)
   window.textSizeSlider = textSizeSlider
@@ -729,7 +768,7 @@ function Client:CreateWindow()
   -- window.frame itself (not the status bar sub-frame) at the same Y the
   -- library uses for its close button (BOTTOMRIGHT, 17) so it lines up with
   -- Close/Total Items. Safe to reposition freely here -- the custom
-  -- "RqLootWindow" layout (GUI.lua) only manages children[1] (the item
+  -- "AQLootWindow" layout (GUI.lua) only manages children[1] (the item
   -- table), so this won't get reset by a later DoLayout pass.
   sessionDropdown.frame:ClearAllPoints()
   sessionDropdown.frame:SetPoint("BOTTOM", window.frame, "BOTTOM", 0, 15)
@@ -758,10 +797,10 @@ function Client:CanAutoOpenFromSender(sender, session)
   if session:IsOwnedBy(sender) or session:IsLocallyOwned() then
     return true
   end
-  if not RqLoot:GetPref("ShowClientOfficers") then
+  if not AQLoot:GetPref("ShowClientOfficers") then
     return true
   end
-  return RqLoot:IsGuildOfficer(sender) and true or false
+  return AQLoot:IsGuildOfficer(sender) and true or false
 end
 
 function Client:OnProtocolOpenClient(sender, envelope)
@@ -784,16 +823,16 @@ function Client:OnProtocolOpenClient(sender, envelope)
     C_Timer.After(3, function()
       if self:GetSessionById(sessionId) then return end
       self:RequestSync(sessionId, requester, "open_client")
-      RqLoot:Debug("OPEN_CLIENT for unknown session; requesting sync", sessionId, requester)
+      AQLoot:Debug("OPEN_CLIENT for unknown session; requesting sync", sessionId, requester)
     end)
     return
   end
 
-  local ownerGuid = select(1, RqLoot.Identity:ParseSessionId(envelope.sessionId))
+  local ownerGuid = select(1, AQLoot.Identity:ParseSessionId(envelope.sessionId))
   local senderOwns = session:IsOwnedBy(sender)
-    or (ownerGuid and RqLoot.Identity:IsSamePlayer(sender, ownerGuid))
+    or (ownerGuid and AQLoot.Identity:IsSamePlayer(sender, ownerGuid))
   if not senderOwns then
-    RqLoot:Debug("OPEN_CLIENT rejected: sender is not session owner", sender, session.sessionId)
+    AQLoot:Debug("OPEN_CLIENT rejected: sender is not session owner", sender, session.sessionId)
     return
   end
 
@@ -804,7 +843,7 @@ function Client:OnProtocolOpenClient(sender, envelope)
   -- session-start echo, etc.) which respect that dismissal.
   local forced = envelope.payload and envelope.payload.force
   if not forced and self.dismissedSessionIds and self.dismissedSessionIds[session.sessionId] then
-    RqLoot:Debug("OPEN_CLIENT ignored: player closed this session's window", session.sessionId)
+    AQLoot:Debug("OPEN_CLIENT ignored: player closed this session's window", session.sessionId)
     return
   end
   if forced and self.dismissedSessionIds then
@@ -878,7 +917,7 @@ function Client:MaybeAutoOpenSession(sender, session, snapshot)
   -- resend during combat reopens the window just the same as a direct
   -- OPEN_CLIENT would.
   if self.dismissedSessionIds and self.dismissedSessionIds[session.sessionId] then
-    RqLoot:Debug("Auto-open suppressed: player closed this session's window", session.sessionId)
+    AQLoot:Debug("Auto-open suppressed: player closed this session's window", session.sessionId)
     return
   end
   -- Respect sticky selection while the client window is already open.
@@ -947,8 +986,8 @@ function Client:Reset()
   self.pendingBidRequests = {}
   self.pendingBidByItem = {}
 
-  if RqLoot.master and RqLoot.master.ownSession then
-    self:BindOwnedSession(RqLoot.master.ownSession)
+  if AQLoot.master and AQLoot.master.ownSession then
+    self:BindOwnedSession(AQLoot.master.ownSession)
   end
 end
 
@@ -973,7 +1012,7 @@ function Client:ScheduleWakeSync(reason)
   if not IsInGroup() then return end
   if self:HasLiveRemoteSession() then return end
   -- Owners with a published session are the source of truth, not pullers.
-  local master = RqLoot.master
+  local master = AQLoot.master
   if master and master.ownSession and master.ownSession.published then
     return
   end
@@ -982,7 +1021,7 @@ function Client:ScheduleWakeSync(reason)
     self.wakeSyncHandle = nil
     if not IsInGroup() then return end
     if self:HasLiveRemoteSession() then return end
-    local liveMaster = RqLoot.master
+    local liveMaster = AQLoot.master
     if liveMaster and liveMaster.ownSession and liveMaster.ownSession.published then return end
     self.pendingWakeOpen = true
     self:RequestSync(nil, nil, reason or "client_wake")
@@ -1023,7 +1062,7 @@ function Client:UpdateSessionInfo(reloadDropdown)
       return (a.ownerName or "") < (b.ownerName or "")
     end)
     for _, session in ipairs(remotes) do
-      sessionList[session.sessionId] = string.format("%s's Session", RqLoot.Identity:GetShortName(session.ownerName) or "Unknown")
+      sessionList[session.sessionId] = string.format("%s's Session", AQLoot.Identity:GetShortName(session.ownerName) or "Unknown")
       table.insert(sessionOrder, session.sessionId)
     end
 
@@ -1033,15 +1072,14 @@ function Client:UpdateSessionInfo(reloadDropdown)
     dropdown:SetValue(selectedSessionId)
   end
 
-  local hasSessions = false
+  local sessionCount = 0
   for _, session in pairs(self.sessionsById) do
     if session:GetItemCount() > 0 and (session:IsLocallyOwned() or not session.preloading) then
-      hasSessions = true
-      break
+      sessionCount = sessionCount + 1
     end
   end
 
-  if selectedSessionId and hasSessions then
+  if selectedSessionId and sessionCount > 1 then
     dropdown.frame:Show()
   else
     dropdown.frame:Hide()
@@ -1070,7 +1108,7 @@ function Client:ReloadTable()
   for index, itemId in ipairs(self.activeSession.itemOrder) do
     local item = self.activeSession.items[itemId]
     if item and self.filter:Evaluate(item) then
-      table:CreateRow("RqLootItemRow", index, item, function(r, i)
+      table:CreateRow("AQLootItemRow", index, item, function(r, i)
         self:ConfigureItemRow(r, i)
       end)
     end
@@ -1161,7 +1199,7 @@ function Client:RestoreLocalBids(session)
   if not session or not session.sessionId then return end
   local store = self:GetActiveBidStore(session.sessionId)
   if not store or type(store.bids) ~= "table" then return end
-  local me = RqLoot.Identity:GetLocalFullName() or RqLoot.player
+  local me = AQLoot.Identity:GetLocalFullName() or AQLoot.player
   for itemId, bid in pairs(store.bids) do
     local item = session:GetItemById(itemId)
     if item and session:GetBidForPlayer(item, me) == nil then
@@ -1183,7 +1221,7 @@ function Client:SetLocalNote(sessionId, itemId, note)
     bySession = {}
     self.localNotes[sessionId] = bySession
   end
-  note = RqLoot.Protocol:SanitizeNote(note)
+  note = AQLoot.Protocol:SanitizeNote(note)
   bySession[itemId] = note
   return note
 end
@@ -1207,7 +1245,7 @@ function Client:ConfigureItemRow(row, item)
   -- before reading GetNameCharBudget() below.
   row:SetTierButtonsVisible(true)
   row:SetDropdownVisible(false)
-  if row.SetTextSize then row:SetTextSize(RqLoot:GetClientTextSizePref()) end
+  if row.SetTextSize then row:SetTextSize(AQLoot:GetClientTextSizePref()) end
 
   row.linkText:SetText(FormatTruncatedItemName(item, row:GetNameCharBudget()))
   -- Keeps the truncation in sync as the window is live-resized (not just on
@@ -1220,8 +1258,8 @@ function Client:ConfigureItemRow(row, item)
   local winner = item:GetWinner()
   local listedInfo = nil
   if not winner then
-    if self.activeSession:IsLocallyOwned() and RqLoot.rollPanel and RqLoot.rollPanel.GetListedItemStatus then
-      listedInfo = RqLoot.rollPanel:GetListedItemStatus(self.activeSession, item)
+    if self.activeSession:IsLocallyOwned() and AQLoot.rollPanel and AQLoot.rollPanel.GetListedItemStatus then
+      listedInfo = AQLoot.rollPanel:GetListedItemStatus(self.activeSession, item)
     elseif self.listedItemStatus and self.listedItemStatus[self.activeSession.sessionId] then
       listedInfo = self.listedItemStatus[self.activeSession.sessionId][item.itemId]
     end
@@ -1229,16 +1267,16 @@ function Client:ConfigureItemRow(row, item)
   local isListedLocked = listedInfo ~= nil and not winner
   row:SetBidTextVisible(winner or isListedLocked)
   if winner then
-    row.bidText:SetText(RqLoot.Identity:GetShortName(winner))
+    row.bidText:SetText(AQLoot.Identity:GetShortName(winner))
   elseif isListedLocked then
     row.bidText:SetText(listedInfo.label or "On List")
   else
     row.bidText:SetText("")
   end
 
-  local me = RqLoot.Identity:GetLocalFullName() or RqLoot.player
+  local me = AQLoot.Identity:GetLocalFullName() or AQLoot.player
   local confirmedBid = self.activeSession:GetBidForPlayer(item, me)
-    or self.activeSession:GetBidForPlayer(item, RqLoot.player)
+    or self.activeSession:GetBidForPlayer(item, AQLoot.player)
   local pending = self:GetPendingBid(self.activeSession.sessionId, item.itemId)
   local displayBid = confirmedBid
   local pendingSuffix = ""
@@ -1250,16 +1288,16 @@ function Client:ConfigureItemRow(row, item)
   end
 
   local sessionNote = self.activeSession:GetBidderNote(item, me)
-    or self.activeSession:GetBidderNote(item, RqLoot.player)
+    or self.activeSession:GetBidderNote(item, AQLoot.player)
   local localNote = self:GetLocalNote(self.activeSession.sessionId, item.itemId)
   local displayNote = localNote ~= nil and localNote or sessionNote
   row:SetNote(displayNote)
 
-  local isPass = RqLoot.Protocol:IsPassLike(displayBid)
+  local isPass = AQLoot.Protocol:IsPassLike(displayBid)
   row:SetPassed(isPass)
 
   local isDisenchant = winner ~= nil
-    and self.activeSession:GetAssignmentReason(item) == RqLoot.Protocol.ASSIGNMENT.DISENCHANT
+    and self.activeSession:GetAssignmentReason(item) == AQLoot.Protocol.ASSIGNMENT.DISENCHANT
   row:SetDisenchanted(isDisenchant)
 
   local tierDefs = {
@@ -1272,7 +1310,7 @@ function Client:ConfigureItemRow(row, item)
     local btn = row.tierButtons[i]
     btn:SetIconTexture(tierDef.icon)
     btn:SetLabelText(tierDef.label)
-    local wonByMe = winner ~= nil and RqLoot.Identity:IsSamePlayer(winner, me)
+    local wonByMe = winner ~= nil and AQLoot.Identity:IsSamePlayer(winner, me)
     btn:SetPassOverlayVisible(isPass and not wonByMe and not isDisenchant)
     btn:SetWonOverlayVisible(wonByMe and not isDisenchant)
     btn:SetDisenchantOverlayVisible(isDisenchant)
@@ -1338,8 +1376,8 @@ function Client:ConfigureItemRow(row, item)
     end
   end
   row.onPassClick = function()
-    if displayBid ~= RqLoot.Protocol.BID.PASS then
-      self:BidOnItem(item, RqLoot.Protocol.BID.PASS)
+    if displayBid ~= AQLoot.Protocol.BID.PASS then
+      self:BidOnItem(item, AQLoot.Protocol.BID.PASS)
     end
   end
   row.onNoteChanged = function(note)
@@ -1352,9 +1390,9 @@ function Client:OnItemNoteChanged(item, note)
   if not session or not item then return end
 
   note = self:SetLocalNote(session.sessionId, item.itemId, note)
-  local me = RqLoot.Identity:GetLocalFullName() or RqLoot.player
+  local me = AQLoot.Identity:GetLocalFullName() or AQLoot.player
   local currentBid = session:GetBidForPlayer(item, me)
-    or session:GetBidForPlayer(item, RqLoot.player)
+    or session:GetBidForPlayer(item, AQLoot.player)
   local pending = self:GetPendingBid(session.sessionId, item.itemId)
   local bid = (pending and pending.bid) or currentBid
   -- Notes ride with the response packet (RCLC). Re-send when a response exists
@@ -1366,7 +1404,7 @@ function Client:OnItemNoteChanged(item, note)
 end
 
 function Client:MakeBidRequestId()
-  local id = string.format("%s-%d", RqLoot.Identity:GetLocalGuid() or RqLoot.player, self.nextBidRequestId)
+  local id = string.format("%s-%d", AQLoot.Identity:GetLocalGuid() or AQLoot.player, self.nextBidRequestId)
   self.nextBidRequestId = self.nextBidRequestId + 1
   return id
 end
@@ -1453,12 +1491,12 @@ end
 -- where the real state is already known.
 function Client:ReconcilePendingBidsForSession(session)
   if not session or not self.pendingBidRequests then return end
-  local me = RqLoot.Identity:GetLocalFullName() or RqLoot.player
+  local me = AQLoot.Identity:GetLocalFullName() or AQLoot.player
   for requestId, pending in pairs(self.pendingBidRequests) do
     if pending.sessionId == session.sessionId then
       local item = session.items and session.items[pending.itemId]
       local confirmedBid = item
-        and (session:GetBidForPlayer(item, me) or session:GetBidForPlayer(item, RqLoot.player))
+        and (session:GetBidForPlayer(item, me) or session:GetBidForPlayer(item, AQLoot.player))
       if confirmedBid and confirmedBid == pending.bid then
         self:ClearPendingBid(requestId, pending.sessionId, pending.itemId, confirmedBid)
       end
@@ -1475,8 +1513,8 @@ end
 function Client:GetOwnedSession()
   -- Prefer the live ML pointer — reload recovery can leave an empty ghost
   -- owned session indexed alongside the restored one.
-  if RqLoot.master and RqLoot.master.ownSession and RqLoot.master.ownSession:IsLocallyOwned() then
-    local owned = RqLoot.master.ownSession
+  if AQLoot.master and AQLoot.master.ownSession and AQLoot.master.ownSession:IsLocallyOwned() then
+    local owned = AQLoot.master.ownSession
     -- Keep client index aligned so dropdown selection resolves to the live object.
     if self.sessionsById[owned.sessionId] ~= owned then
       self:IndexSession(owned)
@@ -1494,7 +1532,7 @@ function Client:GetOwnedSession()
     end
   end
   if best then return best end
-  return RqLoot.SessionRegistry:GetOwnedSession()
+  return AQLoot.SessionRegistry:GetOwnedSession()
 end
 
 function Client:GetSelectedSessionId()
@@ -1509,8 +1547,8 @@ function Client:IsActiveWindowVisible(session)
 end
 
 function Client:NotifySessionsChanged()
-  if RqLoot.master and RqLoot.master.OnClientSessionsChanged then
-    RqLoot.master:OnClientSessionsChanged()
+  if AQLoot.master and AQLoot.master.OnClientSessionsChanged then
+    AQLoot.master:OnClientSessionsChanged()
   end
 end
 
@@ -1551,15 +1589,15 @@ end
 function Client:ToggleSelectedFilter(reload)
   if self.filter:ContainsFilter(self.selectedFilter) then
     self.filter:RemoveFilter(self.selectedFilter)
-    RqLoot:SetHideSelectedPref(false)
+    AQLoot:SetHideSelectedPref(false)
     if self.window and self.window.hideSelectedButton then
       self.window.hideSelectedButton:SetText("Hide Selected")
     end
   else
     self.filter:AddFilter(self.selectedFilter)
-    RqLoot:SetHideSelectedPref(true)
+    AQLoot:SetHideSelectedPref(true)
     if self.window and self.window.hideSelectedButton then
-      self.window.hideSelectedButton:SetText("Unhide Selected")
+      self.window.hideSelectedButton:SetText("Show Selected")
     end
   end
 
@@ -1572,13 +1610,13 @@ end
 function Client:ToggleListItemFilter(reload)
   if self.filter:ContainsFilter(self.listItemFilter) then
     self.filter:RemoveFilter(self.listItemFilter)
-    RqLoot:SetHideListItemsPref(false)
+    AQLoot:SetHideListItemsPref(false)
     if self.window and self.window.listFilterButton then
       self.window.listFilterButton:SetText("Hide List Items")
     end
   else
     self.filter:AddFilter(self.listItemFilter)
-    RqLoot:SetHideListItemsPref(true)
+    AQLoot:SetHideListItemsPref(true)
     if self.window and self.window.listFilterButton then
       self.window.listFilterButton:SetText("Show List Items")
     end
@@ -1624,14 +1662,14 @@ function Client:ShouldAutopassItem(item)
 end
 
 function Client:ScheduleAutopass(session)
-  if not RqLoot:GetPref("AutoPass", true) then return end
+  if not AQLoot:GetPref("AutoPass", true) then return end
   if not session or not session.sessionId then return end
   self.autopassPending = self.autopassPending or {}
   self.autopassPending[session.sessionId] = true
   if self.autopassHandle then return end
   self.autopassHandle = C_Timer.NewTimer(RandomAutoTriggerDelay(), function()
     self.autopassHandle = nil
-    if not RqLoot:GetPref("AutoPass", true) then return end
+    if not AQLoot:GetPref("AutoPass", true) then return end
     local pending = self.autopassPending or {}
     self.autopassPending = {}
     for sessionId in pairs(pending) do
@@ -1647,11 +1685,11 @@ function Client:ScheduleAutopass(session)
 end
 
 function Client:ScheduleAutopassRetry()
-  if not RqLoot:GetPref("AutoPass", true) then return end
+  if not AQLoot:GetPref("AutoPass", true) then return end
   if self.autopassRetryHandle then return end
   self.autopassRetryHandle = C_Timer.NewTimer(1.0, function()
     self.autopassRetryHandle = nil
-    if not RqLoot:GetPref("AutoPass", true) then return end
+    if not AQLoot:GetPref("AutoPass", true) then return end
     local pending = self.autopassPending or {}
     self.autopassPending = {}
     for sessionId in pairs(pending) do
@@ -1668,16 +1706,16 @@ end
 
 -- Returns true if some items still need a deferred retry (tooltip not ready).
 function Client:AutopassUnusable(session)
-  if not RqLoot:GetPref("AutoPass", true) then return false end
+  if not AQLoot:GetPref("AutoPass", true) then return false end
   if not session then return false end
 
-  local me = RqLoot.Identity:GetLocalFullName() or RqLoot.player
+  local me = AQLoot.Identity:GetLocalFullName() or AQLoot.player
   local deferred = false
   for _, itemId in ipairs(session.itemOrder or {}) do
     local item = session.items and session.items[itemId]
-    if item and item:GetStatus() == RqLoot.STATUS.BIDDING then
+    if item and item:GetStatus() == AQLoot.STATUS.BIDDING then
       local existing = session:GetBidForPlayer(item, me)
-        or session:GetBidForPlayer(item, RqLoot.player)
+        or session:GetBidForPlayer(item, AQLoot.player)
       local pending = self:GetPendingBid(session.sessionId, item.itemId)
       -- Never clobber a real response or a manual Pass; only fill empty slots.
       if not existing and not pending then
@@ -1685,7 +1723,7 @@ function Client:AutopassUnusable(session)
         if should == nil then
           deferred = true
         elseif should then
-          self:BidOnItem(item, RqLoot.Protocol.BID.AUTOPASS, session)
+          self:BidOnItem(item, AQLoot.Protocol.BID.AUTOPASS, session)
         end
       end
     end
@@ -1711,18 +1749,18 @@ end
 -- checked at all.
 function Client:ScheduleAutobid(session)
   if true then return end
-  local autobid = RqLoot.autobid
+  local autobid = AQLoot.autobid
   if not autobid then
-    RqLoot:Debug("Autobid: ScheduleAutobid called but RqLoot.autobid doesn't exist")
+    AQLoot:Debug("Autobid: ScheduleAutobid called but AQLoot.autobid doesn't exist")
     return
   end
   if not autobid.enabled then
-    RqLoot:Debug("Autobid: ScheduleAutobid called but autobid.enabled is false")
+    AQLoot:Debug("Autobid: ScheduleAutobid called but autobid.enabled is false")
     return
   end
   if not session or not session.sessionId then return end
 
-  RqLoot:Debug("Autobid: scheduling check for session", session.sessionId)
+  AQLoot:Debug("Autobid: scheduling check for session", session.sessionId)
   self.autobidPending = self.autobidPending or {}
   self.autobidPending[session.sessionId] = true
   if self.autobidHandle then return end
@@ -1755,17 +1793,17 @@ end
 -- backwards on the first pass here, hence bisSet[itemId] never matching.
 function Client:AutobidBisItems(session)
   if true then return end
-  local autobid = RqLoot.autobid
+  local autobid = AQLoot.autobid
   if not autobid or not autobid.enabled then return end
   if not session then return end
 
   local bisSet, bisClassToken, bisTabIndex, bisTokenRewards = autobid:GetActiveBisSet()
   local bisCount = 0
   if bisSet then for _ in pairs(bisSet) do bisCount = bisCount + 1 end end
-  RqLoot:Debug(string.format("Autobid: checking session %s, active BiS set has %d item(s)", tostring(session.sessionId), bisCount))
+  AQLoot:Debug(string.format("Autobid: checking session %s, active BiS set has %d item(s)", tostring(session.sessionId), bisCount))
   if not bisSet or not next(bisSet) then return end
 
-  local me = RqLoot.Identity:GetLocalFullName() or RqLoot.player
+  local me = AQLoot.Identity:GetLocalFullName() or AQLoot.player
   local bid = self:GetSemanticBidForTier("BIS", nil)
   local bisLabel = autobid:GetActiveBisLabel()
 
@@ -1784,14 +1822,14 @@ function Client:AutobidBisItems(session)
       local pairedRewardId = (bisTokenRewards and bisTokenRewards[item.id])
         or autobid:GetPairedRewardId(bisClassToken, bisTabIndex, item.id)
       local owned = autobid:IsItemOwned(item.id, pairedRewardId)
-      RqLoot:Debug(string.format("Autobid: item %d (real id %s) inBisSet=%s status=%s owned=%s", itemId, tostring(item.id), tostring(inSet), tostring(status), tostring(owned)))
-      if inSet and status == RqLoot.STATUS.BIDDING and not owned then
+      AQLoot:Debug(string.format("Autobid: item %d (real id %s) inBisSet=%s status=%s owned=%s", itemId, tostring(item.id), tostring(inSet), tostring(status), tostring(owned)))
+      if inSet and status == AQLoot.STATUS.BIDDING and not owned then
         local existing = session:GetBidForPlayer(item, me)
-          or session:GetBidForPlayer(item, RqLoot.player)
+          or session:GetBidForPlayer(item, AQLoot.player)
         local pending = self:GetPendingBid(session.sessionId, item.itemId)
-        RqLoot:Debug(string.format("Autobid: item %d existing=%s pending=%s", itemId, tostring(existing), tostring(pending)))
+        AQLoot:Debug(string.format("Autobid: item %d existing=%s pending=%s", itemId, tostring(existing), tostring(pending)))
         if not existing and not pending then
-          RqLoot:Debug(string.format("Autobid: bidding %s on item %d (%s)", tostring(bid), itemId, bisLabel))
+          AQLoot:Debug(string.format("Autobid: bidding %s on item %d (%s)", tostring(bid), itemId, bisLabel))
           self:BidOnItem(item, bid, session, bisLabel)
         end
       end
@@ -1805,7 +1843,7 @@ end
 -- not just ones added afterward via ScheduleAutobid's ADD_ITEM hook.
 function Client:SweepAutobid()
   if true then return end
-  local autobid = RqLoot.autobid
+  local autobid = AQLoot.autobid
   if not autobid or not autobid.enabled then return end
   if not self.sessionsById then return end
   for _, session in pairs(self.sessionsById) do
@@ -1817,22 +1855,22 @@ end
 -- per-character role to produce the actual Protocol.BID value. Offspec is
 -- tree-specific (MAIN_OFFSPEC_<TREE>/ALT_OFFSPEC_<TREE>, see
 -- Protocol.OFFSPEC_TREES), so it also needs the ranking entry (offspecA/B
--- from RqLoot:GetTalentRanking) to resolve which tree's enum value to use --
+-- from AQLoot:GetTalentRanking) to resolve which tree's enum value to use --
 -- this is what lets each offspec button map to a genuinely distinct bid
 -- value, so plain displayBid == tierBid comparisons correctly highlight only
 -- the one actually picked, and Master can show the tree name directly via
 -- BID_TEXT without any separate metadata channel.
 function Client:GetSemanticBidForTier(tier, offspecEntry)
   if tier == "BIS" then
-    return RqLoot.Protocol.BID.MAIN_BIS
+    return AQLoot.Protocol.BID.MAIN_BIS
   elseif tier == "UPGRADE" then
-    return RqLoot.Protocol.BID.MAIN_UPGRADE
+    return AQLoot.Protocol.BID.MAIN_UPGRADE
   elseif tier == "CONDITIONAL" then
-    return RqLoot.Protocol.BID.MAIN_CONDITIONAL
+    return AQLoot.Protocol.BID.MAIN_CONDITIONAL
   elseif tier == "PVP" then
-    return RqLoot.Protocol.BID.MAIN_PVP
+    return AQLoot.Protocol.BID.MAIN_PVP
   elseif tier == "OFFSPEC" then
-    return RqLoot.Protocol.BID.MAIN_OFFSPEC
+    return AQLoot.Protocol.BID.MAIN_OFFSPEC
   end
   return nil
 end
@@ -1845,7 +1883,7 @@ function Client:BidOnItem(item, bid, sessionOverride, isAutobid)
     -- deltas can outrun the fat, chunked SESSION_START broadcast under raid
     -- contention -- see Master.lua's OnSessionStartChunkSent comment), so a
     -- click during that window previously vanished with zero trace.
-    RqLoot:Debug("BidOnItem bailed", "hasSession="..tostring(session ~= nil),
+    AQLoot:Debug("BidOnItem bailed", "hasSession="..tostring(session ~= nil),
       "hasActiveSession="..tostring(self.activeSession ~= nil),
       "sessionOverride="..tostring(sessionOverride ~= nil),
       "hasItem="..tostring(item ~= nil),
@@ -1855,14 +1893,14 @@ function Client:BidOnItem(item, bid, sessionOverride, isAutobid)
       -- item/itemId means the row itself is malformed, not something a user
       -- action produces) -- tell them instead of leaving the click looking
       -- like it did nothing, per the debug trace above.
-      RqLoot:Info("Still syncing this session -- try that bid again in a moment.")
+      AQLoot:Info("Still syncing this session -- try that bid again in a moment.")
     end
     return
   end
 
-  local semanticBid = RqLoot.Protocol:NormalizeBid(bid)
+  local semanticBid = AQLoot.Protocol:NormalizeBid(bid)
   if not semanticBid then
-    RqLoot:Info("That bid type is incompatible with this session.")
+    AQLoot:Info("That bid type is incompatible with this session.")
     return
   end
 
@@ -1876,7 +1914,7 @@ function Client:BidOnItem(item, bid, sessionOverride, isAutobid)
   -- guards above -- pairs with QueueBatchedBidTrace/FlushBidBatchTrace below
   -- to answer, from a live log, whether a click ever actually reaches the
   -- BroadcastProtocolImmediate call, or stalls somewhere in between.
-  RqLoot:Debug("BidOnItemTrace", "itemId="..tostring(item.itemId), "bid="..tostring(bid),
+  AQLoot:Debug("BidOnItemTrace", "itemId="..tostring(item.itemId), "bid="..tostring(bid),
     "isLocallyOwned="..tostring(session:IsLocallyOwned()), "isAutobid="..tostring(isAutobid or false))
 
   local requestId = self:MakeBidRequestId()
@@ -1884,15 +1922,15 @@ function Client:BidOnItem(item, bid, sessionOverride, isAutobid)
   local gear1, gear2 = self:GetEquippedGearForItem(item)
   local note = self:GetLocalNote(session.sessionId, item.itemId)
   if note == nil then
-    note = session:GetBidderNote(item, RqLoot.Identity:GetLocalFullName() or RqLoot.player)
+    note = session:GetBidderNote(item, AQLoot.Identity:GetLocalFullName() or AQLoot.player)
   end
-  note = RqLoot.Protocol:SanitizeNote(note)
+  note = AQLoot.Protocol:SanitizeNote(note)
   local payload = {
     requestId = requestId,
     bid = semanticBid,
     gear1 = self:CleanItemString(gear1),
     gear2 = self:CleanItemString(gear2),
-    classId = RqLoot.playerClass,
+    classId = AQLoot.playerClass,
     note = note,
     hasNote = true,
     -- String label (e.g. "Resto/T5") when this bid was auto-placed, false
@@ -1902,13 +1940,13 @@ function Client:BidOnItem(item, bid, sessionOverride, isAutobid)
 
   if session:IsLocallyOwned() then
     self:TrackPendingBid(requestId, session.sessionId, item.itemId, semanticBid)
-    local applied = RqLoot.master:ApplyBidRequest(
-      RqLoot.Identity:GetLocalFullName() or RqLoot.player,
+    local applied = AQLoot.master:ApplyBidRequest(
+      AQLoot.Identity:GetLocalFullName() or AQLoot.player,
       session,
       item.itemId,
       payload
     )
-    if applied and session:GetBidForPlayer(item, RqLoot.Identity:GetLocalFullName() or RqLoot.player) == semanticBid then
+    if applied and session:GetBidForPlayer(item, AQLoot.Identity:GetLocalFullName() or AQLoot.player) == semanticBid then
       self:ClearPendingBid(requestId, session.sessionId, item.itemId)
     elseif not applied then
       -- Rejected outright -- most commonly ApplyBidRequest's own
@@ -1925,8 +1963,8 @@ function Client:BidOnItem(item, bid, sessionOverride, isAutobid)
   else
     local owner = session.ownerName or session.owner
     if not owner then
-      RqLoot:Debug("BidOnItemTrace bailed", "reason=unknown_owner", "itemId="..tostring(item.itemId))
-      RqLoot:Error("Cannot bid: session owner is unknown")
+      AQLoot:Debug("BidOnItemTrace bailed", "reason=unknown_owner", "itemId="..tostring(item.itemId))
+      AQLoot:Error("Cannot bid: session owner is unknown")
       return
     end
     self:TrackPendingBid(requestId, session.sessionId, item.itemId, semanticBid, owner, payload)
@@ -1941,7 +1979,7 @@ function Client:BidOnItem(item, bid, sessionOverride, isAutobid)
     -- machine, not replied -- nothing left undoes this optimistic apply
     -- explicitly; it just self-heals off the next legitimate broadcast for
     -- this item, same as any other drift would.
-    local me = RqLoot.Identity:GetLocalFullName() or RqLoot.player
+    local me = AQLoot.Identity:GetLocalFullName() or AQLoot.player
     session:ApplyBidApplied(me, item, semanticBid, payload.gear1, payload.gear2, payload.classId, nil, note, true, payload.autobid, payload.roll)
     self:PersistLocalBid(session.sessionId, item.itemId, semanticBid)
 
@@ -2000,7 +2038,7 @@ end
 -- left the client for anyone above 6.6.1.
 function Client:QueueBatchedBid(session, item, requestId, payload, owner)
   if not payload then return end
-  RqLoot:Debug("QueueBatchedBidTrace", "itemId="..tostring(item.itemId), "requestId="..tostring(requestId))
+  AQLoot:Debug("QueueBatchedBidTrace", "itemId="..tostring(item.itemId), "requestId="..tostring(requestId))
 
   self.bidBatches = self.bidBatches or {}
   local sessionId = session.sessionId
@@ -2019,7 +2057,7 @@ function Client:QueueBatchedBid(session, item, requestId, payload, owner)
   end
 
   if self:IsBidBatchComplete(session, batch) then
-    RqLoot:Debug("QueueBatchedBidTrace batch complete, flushing immediately", "sessionId="..tostring(sessionId))
+    AQLoot:Debug("QueueBatchedBidTrace batch complete, flushing immediately", "sessionId="..tostring(sessionId))
     self:FlushBidBatch(sessionId)
     return
   end
@@ -2030,11 +2068,11 @@ function Client:QueueBatchedBid(session, item, requestId, payload, owner)
 end
 
 function Client:IsBidBatchComplete(session, batch)
-  local me = RqLoot.Identity:GetLocalFullName() or RqLoot.player
+  local me = AQLoot.Identity:GetLocalFullName() or AQLoot.player
   for _, itemId in ipairs(session.itemOrder or {}) do
     local item = session.items and session.items[itemId]
-    if item and item:GetStatus() == RqLoot.STATUS.BIDDING and not batch.items[itemId] then
-      local confirmed = session:GetBidForPlayer(item, me) or session:GetBidForPlayer(item, RqLoot.player)
+    if item and item:GetStatus() == AQLoot.STATUS.BIDDING and not batch.items[itemId] then
+      local confirmed = session:GetBidForPlayer(item, me) or session:GetBidForPlayer(item, AQLoot.player)
       if not confirmed then
         return false
       end
@@ -2051,7 +2089,7 @@ end
 function Client:FlushBidBatch(sessionId)
   local batch = self.bidBatches and self.bidBatches[sessionId]
   if not batch then
-    RqLoot:Debug("FlushBidBatchTrace bailed, no batch", "sessionId="..tostring(sessionId))
+    AQLoot:Debug("FlushBidBatchTrace bailed, no batch", "sessionId="..tostring(sessionId))
     return
   end
   self.bidBatches[sessionId] = nil
@@ -2063,10 +2101,10 @@ function Client:FlushBidBatch(sessionId)
     entries[#entries + 1] = entry
   end
   if #entries == 0 then
-    RqLoot:Debug("FlushBidBatchTrace bailed, zero entries", "sessionId="..tostring(sessionId))
+    AQLoot:Debug("FlushBidBatchTrace bailed, zero entries", "sessionId="..tostring(sessionId))
     return
   end
-  RqLoot:Debug("FlushBidBatchTrace broadcasting", "sessionId="..tostring(sessionId), "entryCount="..#entries)
+  AQLoot:Debug("FlushBidBatchTrace broadcasting", "sessionId="..tostring(sessionId), "entryCount="..#entries)
 
   -- RAID broadcast, not a whisper to batch.owner -- every raid member
   -- (not just the master) applies this the instant they observe it, see
@@ -2074,8 +2112,8 @@ function Client:FlushBidBatch(sessionId)
   -- (see TrackPendingBid's comment) -- the bidder already applied this bid
   -- locally in BidOnItem before this function ever runs.
   if #entries == 1 then
-    RqLoot:BroadcastProtocolImmediate(
-      RqLoot.Protocol.COMMAND.BID_REQUEST,
+    AQLoot:BroadcastProtocolImmediate(
+      AQLoot.Protocol.COMMAND.BID_REQUEST,
       sessionId,
       0,
       entries[1].itemId,
@@ -2086,8 +2124,8 @@ function Client:FlushBidBatch(sessionId)
     for i, entry in ipairs(entries) do
       items[i] = { itemId = entry.itemId, payload = entry.payload }
     end
-    RqLoot:BroadcastProtocolImmediate(
-      RqLoot.Protocol.COMMAND.BID_REQUEST_BATCH,
+    AQLoot:BroadcastProtocolImmediate(
+      AQLoot.Protocol.COMMAND.BID_REQUEST_BATCH,
       sessionId,
       0,
       nil,
@@ -2114,9 +2152,9 @@ function Client:RequestSync(sessionId, target, reason)
   -- previously nothing logged which reason actually triggered a given
   -- resync, on either end of the wire (see Master:OnProtocolSyncRequest's
   -- "SyncReqTrace entry" for the other half).
-  RqLoot:Debug("RequestSyncTrace", "reason="..tostring(reason), "sessionId="..tostring(sessionId),
+  AQLoot:Debug("RequestSyncTrace", "reason="..tostring(reason), "sessionId="..tostring(sessionId),
     "target="..tostring(target))
-  RqLoot.Sync:Request(sessionId, target, reason)
+  AQLoot.Sync:Request(sessionId, target, reason)
 end
 
 -- "stale_revision" isn't always a genuine duplicate/replay -- deltas for
@@ -2151,13 +2189,13 @@ function Client:ReplaceOwnerSessions(ownerGuid, keepSessionId)
 end
 
 function Client:CreateRemoteSessionShell(sender, sessionId, ownerGuid, ownerName)
-  local session = RqLoot.Session:Create(ownerName or sender, {
+  local session = AQLoot.Session:Create(ownerName or sender, {
     sessionId = sessionId,
     ownerGuid = ownerGuid,
     ownerName = ownerName or sender,
     readOnly = true,
   })
-  session:RegisterCallback(RqLoot.MESSAGE.BID_ITEM, function(_, bidSession, item, bid, bidder)
+  session:RegisterCallback(AQLoot.MESSAGE.BID_ITEM, function(_, bidSession, item, bid, bidder)
     self:OnLocalBidApplied(bidSession, item, bid, bidder)
   end)
   -- A session hitting 0 items locally (e.g. the ML clearing awarded items
@@ -2168,15 +2206,15 @@ function Client:CreateRemoteSessionShell(sender, sessionId, ownerGuid, ownerName
   -- permanently rejected every later ITEM_ADDED/SESSION_SNAPSHOT for it --
   -- the item silently never showing up, and no way back in short of the
   -- 15-minute tombstone TTL.
-  session:RegisterCallback(RqLoot.MESSAGE.ON_CHANGE, function(_, changedSession, index)
+  session:RegisterCallback(AQLoot.MESSAGE.ON_CHANGE, function(_, changedSession, index)
     self:OnSessionChanged(changedSession, false, index)
     self:NotifySessionsChanged()
   end)
   self:IndexSession(session)
-  local registered, registerErr = RqLoot.SessionRegistry:Register(session)
+  local registered, registerErr = AQLoot.SessionRegistry:Register(session)
   if not registered and registerErr == "owner_already_has_session" then
     self:ReplaceOwnerSessions(ownerGuid, sessionId)
-    RqLoot.SessionRegistry:Register(session)
+    AQLoot.SessionRegistry:Register(session)
   end
   return session
 end
@@ -2184,9 +2222,9 @@ end
 -- Lean mid-window / manual probe from ML. ACK if we already have the session; else pull once.
 function Client:OnProtocolSessionInvite(sender, envelope)
   if not envelope or not envelope.sessionId then return end
-  if RqLoot.Identity:IsSamePlayer(sender, RqLoot.player) then return end
-  if RqLoot.master and RqLoot.master.ownSession
-    and envelope.sessionId == RqLoot.master.ownSession.sessionId
+  if AQLoot.Identity:IsSamePlayer(sender, AQLoot.player) then return end
+  if AQLoot.master and AQLoot.master.ownSession
+    and envelope.sessionId == AQLoot.master.ownSession.sessionId
   then
     return
   end
@@ -2222,19 +2260,19 @@ end
 -- Silent raid warm before Open Client. No ACK / autopass / UI open.
 function Client:OnProtocolPreloadBegin(sender, envelope)
   if not envelope or not envelope.sessionId then return end
-  if RqLoot.Identity:IsSamePlayer(sender, RqLoot.player) then return end
-  if RqLoot.master and RqLoot.master.ownSession
-    and envelope.sessionId == RqLoot.master.ownSession.sessionId
+  if AQLoot.Identity:IsSamePlayer(sender, AQLoot.player) then return end
+  if AQLoot.master and AQLoot.master.ownSession
+    and envelope.sessionId == AQLoot.master.ownSession.sessionId
   then
     return
   end
 
   local payload = envelope.payload or {}
-  local ownerGuid = payload.ownerGuid or select(1, RqLoot.Identity:ParseSessionId(envelope.sessionId))
-  if ownerGuid and RqLoot.Identity:IsSamePlayer(ownerGuid, RqLoot.Identity:GetLocalGuid()) then
+  local ownerGuid = payload.ownerGuid or select(1, AQLoot.Identity:ParseSessionId(envelope.sessionId))
+  if ownerGuid and AQLoot.Identity:IsSamePlayer(ownerGuid, AQLoot.Identity:GetLocalGuid()) then
     return
   end
-  if ownerGuid and not RqLoot.Identity:IsSamePlayer(sender, ownerGuid) then
+  if ownerGuid and not AQLoot.Identity:IsSamePlayer(sender, ownerGuid) then
     return
   end
 
@@ -2245,7 +2283,7 @@ function Client:OnProtocolPreloadBegin(sender, envelope)
   -- defeated the entire tombstone-rejection mechanism for exactly the case
   -- it exists for. Same fix applied at every other CreateRemoteSessionShell
   -- call site (see SessionRegistry:IsTombstoned).
-  if not self.sessionsById[envelope.sessionId] and RqLoot.SessionRegistry:IsTombstoned(envelope.sessionId) then
+  if not self.sessionsById[envelope.sessionId] and AQLoot.SessionRegistry:IsTombstoned(envelope.sessionId) then
     return
   end
 
@@ -2271,14 +2309,14 @@ end
 
 function Client:OnProtocolSessionStart(sender, envelope)
   if not envelope or not envelope.sessionId then return end
-  if RqLoot.Identity:IsSamePlayer(sender, RqLoot.player) then return end
+  if AQLoot.Identity:IsSamePlayer(sender, AQLoot.player) then return end
 
   self:PruneStaleActiveBids()
 
   -- Never ingest our own ML session as a remote snapshot (solo self-whisper /
   -- channel echo). That used to ApplySnapshot(..., readOnly) onto ownSession.
-  if RqLoot.master and RqLoot.master.ownSession
-    and envelope.sessionId == RqLoot.master.ownSession.sessionId
+  if AQLoot.master and AQLoot.master.ownSession
+    and envelope.sessionId == AQLoot.master.ownSession.sessionId
   then
     return
   end
@@ -2286,8 +2324,8 @@ function Client:OnProtocolSessionStart(sender, envelope)
   -- Snapshots owned by the local player belong on master.ownSession only.
   -- Ingesting them as remotes hid "Your Session" after reload races.
   local snapshotOwnerGuid = envelope.payload and envelope.payload.ownerGuid
-    or select(1, RqLoot.Identity:ParseSessionId(envelope.sessionId))
-  if snapshotOwnerGuid and RqLoot.Identity:IsSamePlayer(snapshotOwnerGuid, RqLoot.Identity:GetLocalGuid()) then
+    or select(1, AQLoot.Identity:ParseSessionId(envelope.sessionId))
+  if snapshotOwnerGuid and AQLoot.Identity:IsSamePlayer(snapshotOwnerGuid, AQLoot.Identity:GetLocalGuid()) then
     return
   end
 
@@ -2301,9 +2339,9 @@ function Client:OnProtocolSessionStart(sender, envelope)
   if scope == "item" or scope == "bid" then
     local existing = self.sessionsById[envelope.sessionId]
     if not existing then return end
-    local ownerGuid = envelope.payload.ownerGuid or select(1, RqLoot.Identity:ParseSessionId(envelope.sessionId))
-    if ownerGuid and not RqLoot.Identity:IsSamePlayer(sender, ownerGuid) then
-      RqLoot:Debug("Ignoring scoped sync reply from non-owner", sender, envelope.sessionId)
+    local ownerGuid = envelope.payload.ownerGuid or select(1, AQLoot.Identity:ParseSessionId(envelope.sessionId))
+    if ownerGuid and not AQLoot.Identity:IsSamePlayer(sender, ownerGuid) then
+      AQLoot:Debug("Ignoring scoped sync reply from non-owner", sender, envelope.sessionId)
       return
     end
     if scope == "item" then
@@ -2319,7 +2357,7 @@ function Client:OnProtocolSessionStart(sender, envelope)
   -- elsewhere. A stale one is now a hard reject like anywhere else -- there's
   -- no officer-exclusive payload left to salvage out of outdated data (gear/
   -- votes ride their own direct broadcasts now, see Session:BuildSnapshot).
-  local accepted, reason = RqLoot.SessionRegistry:ShouldAcceptSnapshot(envelope.sessionId,
+  local accepted, reason = AQLoot.SessionRegistry:ShouldAcceptSnapshot(envelope.sessionId,
     envelope.payload and envelope.payload.itemRevision, envelope.payload and envelope.payload.bidRevision)
   if not accepted then
     return
@@ -2329,10 +2367,10 @@ function Client:OnProtocolSessionStart(sender, envelope)
   if not snapshot or not snapshot.items then return end
   local isPreload = snapshot.preload and not snapshot.autoOpen
 
-  local ownerGuid = snapshot.ownerGuid or select(1, RqLoot.Identity:ParseSessionId(envelope.sessionId))
-  local senderGuid = RqLoot.Identity:GetGuid(sender)
-  if ownerGuid and senderGuid and not RqLoot.Identity:IsSamePlayer(sender, ownerGuid) then
-    RqLoot:Debug("Ignoring session snapshot from non-owner", sender, envelope.sessionId)
+  local ownerGuid = snapshot.ownerGuid or select(1, AQLoot.Identity:ParseSessionId(envelope.sessionId))
+  local senderGuid = AQLoot.Identity:GetGuid(sender)
+  if ownerGuid and senderGuid and not AQLoot.Identity:IsSamePlayer(sender, ownerGuid) then
+    AQLoot:Debug("Ignoring session snapshot from non-owner", sender, envelope.sessionId)
     return
   end
 
@@ -2349,8 +2387,8 @@ function Client:OnProtocolSessionStart(sender, envelope)
     -- never runs for a duplicate_revision snapshot -- re-check here too,
     -- or a view request that happened to land on this path never flips
     -- Master into remote-view mode.
-    if RqLoot.master then
-      RqLoot.master:RecheckPendingView(existing)
+    if AQLoot.master then
+      AQLoot.master:RecheckPendingView(existing)
     end
     if isPreload then
       existing.preloading = true
@@ -2375,7 +2413,7 @@ function Client:OnProtocolSessionStart(sender, envelope)
 
   -- Delayed/reordered traffic for an already-ended session must not
   -- resurrect it -- see the matching comment in OnProtocolPreloadBegin.
-  if not self.sessionsById[envelope.sessionId] and RqLoot.SessionRegistry:IsTombstoned(envelope.sessionId) then
+  if not self.sessionsById[envelope.sessionId] and AQLoot.SessionRegistry:IsTombstoned(envelope.sessionId) then
     return
   end
 
@@ -2397,7 +2435,7 @@ function Client:OnProtocolSessionStart(sender, envelope)
     session.preloading = true
     if created then
       -- Quiet warm — don't spam "started a new session" before Open Client.
-      RqLoot:Debug("Preloaded session shell", envelope.sessionId, sender)
+      AQLoot:Debug("Preloaded session shell", envelope.sessionId, sender)
     end
     self:NotifySessionsChanged()
     return
@@ -2405,19 +2443,19 @@ function Client:OnProtocolSessionStart(sender, envelope)
 
   session.preloading = nil
   if created then
-    RqLoot:NotifyLocal(string.format("%s started a new session", snapshot.ownerName or sender), nil, nil, nil, false)
+    AQLoot:NotifyLocal(string.format("%s started a new session", snapshot.ownerName or sender), nil, nil, nil, false)
   end
 
   -- If this snapshot is what a pending view request was waiting on, this is
   -- where it completes -- see Master:RecheckPendingView.
-  if RqLoot.master then
-    RqLoot.master:RecheckPendingView(session)
+  if AQLoot.master then
+    AQLoot.master:RecheckPendingView(session)
     -- Gated on `created` (a genuinely new sessionId), not every resync of
     -- an already-known session -- mirrors RQL's own MaybeAutoOpenSession
     -- (above) in spirit, but a session only starts once, so there's no
     -- separate dismissed-tracking needed here the way Client's autoOpen has.
     if created then
-      RqLoot.master:MaybeAutoViewSession(session)
+      AQLoot.master:MaybeAutoViewSession(session)
     end
   end
 
@@ -2452,15 +2490,15 @@ function Client:OnProtocolSessionEnd(sessionId)
   -- Master owns lifecycle of the live ownSession via PublishOwnedSessionEnd.
   -- Never tombstone that pointer from an echoed/remote SESSION_END — that left
   -- "Your Session" visible but Add/Clear failing with read-only errors.
-  if RqLoot.master and RqLoot.master.ownSession
-    and sessionId == RqLoot.master.ownSession.sessionId
+  if AQLoot.master and AQLoot.master.ownSession
+    and sessionId == AQLoot.master.ownSession.sessionId
   then
     return
   end
 
   local session = self.sessionsById[sessionId]
-  local wasLocal = session and RqLoot.Identity:IsSamePlayer(session.ownerGuid, RqLoot.Identity:GetLocalGuid())
-  RqLoot.SessionRegistry:EndSession(sessionId, session and session.itemRevision or 0, "remote_end",
+  local wasLocal = session and AQLoot.Identity:IsSamePlayer(session.ownerGuid, AQLoot.Identity:GetLocalGuid())
+  AQLoot.SessionRegistry:EndSession(sessionId, session and session.itemRevision or 0, "remote_end",
     session and session.bidRevision or 0)
 
   if type(AntiquityLootCharDB) == "table" and type(AntiquityLootCharDB.activeBids) == "table" then
@@ -2498,13 +2536,13 @@ function Client:OnProtocolSessionEnd(sessionId)
     else
       self:UpdateSessionInfo(true)
     end
-    if RqLoot.master and RqLoot.master.OnClientSessionRemoved then
-      RqLoot.master:OnClientSessionRemoved(sessionId, session)
+    if AQLoot.master and AQLoot.master.OnClientSessionRemoved then
+      AQLoot.master:OnClientSessionRemoved(sessionId, session)
     else
       self:NotifySessionsChanged()
     end
-    if wasLocal and RqLoot.master and RqLoot.master.ownSession then
-      self:BindOwnedSession(RqLoot.master.ownSession)
+    if wasLocal and AQLoot.master and AQLoot.master.ownSession then
+      self:BindOwnedSession(AQLoot.master.ownSession)
     end
   end
 end
@@ -2513,7 +2551,7 @@ function Client:OnProtocolItemAdded(session, item, index)
   self:BindOwnedSession(session)
   if self:IsActiveWindowVisible(session) then
     if not self.filter or self.filter:Evaluate(item) then
-      self.window.table:CreateRow("RqLootItemRow", index, item, function(r, i)
+      self.window.table:CreateRow("AQLootItemRow", index, item, function(r, i)
         self:ConfigureItemRow(r, i)
       end)
       self:UpdateSessionInfo()
@@ -2536,12 +2574,12 @@ function Client:OnProtocolAssignItem(session, itemId, winner, isByRandom, reason
   local item = session:GetItemById(itemId)
   if not item then return end
   local index = session:GetIndexOfItemId(itemId)
-  if RqLoot.Identity:IsSamePlayer(winner, RqLoot.Identity:GetLocalFullName() or RqLoot.player) then
-    if reason == RqLoot.Protocol.ASSIGNMENT.DISENCHANT then
+  if AQLoot.Identity:IsSamePlayer(winner, AQLoot.Identity:GetLocalFullName() or AQLoot.player) then
+    if reason == AQLoot.Protocol.ASSIGNMENT.DISENCHANT then
       -- Disenchant assignments never play the raid warning sound, regardless of the pref.
-      RqLoot:NotifyLocal(string.format("%s was assigned to you for disenchanting", item.link), nil, nil, nil, false)
+      AQLoot:NotifyLocal(string.format("%s was assigned to you for disenchanting", item.link), nil, nil, nil, false)
     else
-      RqLoot:NotifyLocal(string.format("You won %s", item.link))
+      AQLoot:NotifyLocal(string.format("You won %s", item.link))
     end
   end
   -- This is the ML's own session (Master.lua's direct-call shortcut for its
@@ -2549,8 +2587,8 @@ function Client:OnProtocolAssignItem(session, itemId, winner, isByRandom, reason
   -- remote-raider path below -- it's the one hook every raider's client
   -- (ML included) runs for every assignment, which is what lets a single
   -- holder/winner check in TradeQueue cover all three roles.
-  if RqLoot.tradeQueue then
-    RqLoot.tradeQueue:OnItemAssigned(session, item, winner, reason, session:GetAssignmentHolder(item))
+  if AQLoot.tradeQueue then
+    AQLoot.tradeQueue:OnItemAssigned(session, item, winner, reason, session:GetAssignmentHolder(item))
   end
   if self:IsActiveWindowVisible(session) and index then
     self.window.table:ReloadRowAtIndex(index, item)
@@ -2565,8 +2603,8 @@ function Client:OnProtocolReopenItem(session, itemId)
   local item = session:GetItemById(itemId)
   if not item then return end
   local index = session:GetIndexOfItemId(itemId)
-  if RqLoot.tradeQueue then
-    RqLoot.tradeQueue:OnItemReopened(session, item)
+  if AQLoot.tradeQueue then
+    AQLoot.tradeQueue:OnItemReopened(session, item)
   end
   if self:IsActiveWindowVisible(session) and index then
     self.window.table:ReloadRowAtIndex(index, item)
@@ -2576,18 +2614,18 @@ end
 function Client:RejectNonOwnerMutation(sender, session)
   if not session then return true end
   if session:IsOwnedBy(sender) then return false end
-  RqLoot:Debug("Rejected mutation from non-owner", sender, session.sessionId)
+  AQLoot:Debug("Rejected mutation from non-owner", sender, session.sessionId)
   return true
 end
 
 -- Shared session resolution for the single-entry and batch ITEM_ADDED
 -- handlers below.
 function Client:GetSessionForItemAdded(sender, envelope)
-  if RqLoot.Identity:IsSamePlayer(sender, RqLoot.player) then return nil end
+  if AQLoot.Identity:IsSamePlayer(sender, AQLoot.player) then return nil end
   local session = self.sessionsById[envelope.sessionId]
   -- Delayed/reordered traffic for an already-ended session must not
   -- resurrect it -- see the matching comment in OnProtocolPreloadBegin.
-  if not session and RqLoot.SessionRegistry:IsTombstoned(envelope.sessionId) then
+  if not session and AQLoot.SessionRegistry:IsTombstoned(envelope.sessionId) then
     return nil
   end
   if not session then
@@ -2609,7 +2647,7 @@ function Client:GetSessionForItemAdded(sender, envelope)
     -- name can't be resolved via roster lookup, which would silently
     -- misattribute ownership and make every later mutation from the real
     -- owner get rejected as "non-owner".
-    local ownerGuid = select(1, RqLoot.Identity:ParseSessionId(envelope.sessionId))
+    local ownerGuid = select(1, AQLoot.Identity:ParseSessionId(envelope.sessionId))
     session = self:CreateRemoteSessionShell(sender, envelope.sessionId, ownerGuid, sender)
     self:RequestSync(envelope.sessionId, sender, "unknown_session")
 
@@ -2642,7 +2680,7 @@ function Client:ApplyItemAddedEntry(sender, session, itemPayload, index, revisio
   -- to the bidder/officers now, see Master:ApplyBidRequest), so its local
   -- revision can legitimately be far behind by the time an item lifecycle
   -- event lands -- that's not a gap needing a resync, see ShouldAcceptItemRevision.
-  local accepted, reason = RqLoot.SessionRegistry:ShouldAcceptItemRevision(session.sessionId, revision, true)
+  local accepted, reason = AQLoot.SessionRegistry:ShouldAcceptItemRevision(session.sessionId, revision, true)
 
   local ok, item, index2
   if accepted then
@@ -2675,7 +2713,7 @@ function Client:ApplyItemAddedEntry(sender, session, itemPayload, index, revisio
 
   if self:IsActiveWindowVisible(session) then
     if not self.filter or self.filter:Evaluate(item) then
-      self.window.table:CreateRow("RqLootItemRow", index2, item, function(r, i)
+      self.window.table:CreateRow("AQLootItemRow", index2, item, function(r, i)
         self:ConfigureItemRow(r, i)
       end)
       self:UpdateSessionInfo()
@@ -2707,24 +2745,24 @@ function Client:OnProtocolRemoteItemAddedBatch(sender, envelope)
 end
 
 function Client:OnProtocolRemoteItemRemoved(sender, envelope)
-  if RqLoot.Identity:IsSamePlayer(sender, RqLoot.player) then return end
+  if AQLoot.Identity:IsSamePlayer(sender, AQLoot.player) then return end
   local session = self.sessionsById[envelope.sessionId]
   -- Delayed/reordered traffic for an already-ended session must not
   -- resurrect it -- see the matching comment in OnProtocolPreloadBegin.
-  if not session and RqLoot.SessionRegistry:IsTombstoned(envelope.sessionId) then
+  if not session and AQLoot.SessionRegistry:IsTombstoned(envelope.sessionId) then
     return
   end
   if not session then
     -- Same gap/fix as GetSessionForAssignItem/GetSessionForItemAdded --
     -- used to silently drop with zero recovery trigger.
-    local ownerGuid = select(1, RqLoot.Identity:ParseSessionId(envelope.sessionId))
+    local ownerGuid = select(1, AQLoot.Identity:ParseSessionId(envelope.sessionId))
     session = self:CreateRemoteSessionShell(sender, envelope.sessionId, ownerGuid, sender)
     self:RequestSync(envelope.sessionId, sender, "unknown_session")
   end
   if self:RejectNonOwnerMutation(sender, session) then return end
 
   -- allowForwardJump: see the comment in OnProtocolRemoteItemAdded.
-  local accepted, reason = RqLoot.SessionRegistry:ShouldAcceptItemRevision(envelope.sessionId, envelope.revision, true)
+  local accepted, reason = AQLoot.SessionRegistry:ShouldAcceptItemRevision(envelope.sessionId, envelope.revision, true)
 
   local ok, _, _, index
   if accepted then
@@ -2764,11 +2802,11 @@ end
 -- requested here -- a freshly-created shell has no items by definition,
 -- so the item lookup failing right after is expected, not a second gap.
 function Client:GetSessionForAssignItem(sender, envelope)
-  if RqLoot.Identity:IsSamePlayer(sender, RqLoot.player) then return nil end
+  if AQLoot.Identity:IsSamePlayer(sender, AQLoot.player) then return nil end
   local session = self.sessionsById[envelope.sessionId]
   -- Delayed/reordered traffic for an already-ended session must not
   -- resurrect it -- see the matching comment in OnProtocolPreloadBegin.
-  if not session and RqLoot.SessionRegistry:IsTombstoned(envelope.sessionId) then
+  if not session and AQLoot.SessionRegistry:IsTombstoned(envelope.sessionId) then
     return nil
   end
   if not session then
@@ -2783,7 +2821,7 @@ function Client:GetSessionForAssignItem(sender, envelope)
     -- exist in session.items to apply the award itself (a shell alone
     -- isn't enough), but creating the shell + requesting a sync here means
     -- that resync fires immediately instead of waiting on chance.
-    local ownerGuid = select(1, RqLoot.Identity:ParseSessionId(envelope.sessionId))
+    local ownerGuid = select(1, AQLoot.Identity:ParseSessionId(envelope.sessionId))
     session = self:CreateRemoteSessionShell(sender, envelope.sessionId, ownerGuid, sender)
     self:RequestSync(envelope.sessionId, sender, "unknown_session")
     if self:RejectNonOwnerMutation(sender, session) then return nil end
@@ -2798,9 +2836,9 @@ end
 -- Master:FlushAssignBatch) -- applies exactly one item's award.
 function Client:ApplyAssignItemEntry(sender, session, itemId, winner, isByRandom, revision, reason, sessionWasUnknown, holder)
   -- allowForwardJump: see the comment in OnProtocolRemoteItemAdded.
-  local accepted, rejectReason = RqLoot.SessionRegistry:ShouldAcceptBidRevision(session.sessionId, revision, true)
+  local accepted, rejectReason = AQLoot.SessionRegistry:ShouldAcceptBidRevision(session.sessionId, revision, true)
 
-  local assignmentReason = reason or RqLoot.Protocol.ASSIGNMENT.STANDARD
+  local assignmentReason = reason or AQLoot.Protocol.ASSIGNMENT.STANDARD
   local applied
   if accepted then
     applied = session:ApplyAssignment(itemId, winner, isByRandom, revision, assignmentReason, holder)
@@ -2836,33 +2874,33 @@ function Client:ApplyAssignItemEntry(sender, session, itemId, winner, isByRandom
   -- Every raider's own local loot-history copy (Core/History.lua) -- the
   -- session owner records their own copy directly from Session:AssignItem
   -- (Core/Session.lua), never routed back through here for their own
-  -- broadcast (RqLoot.lua's OnProtocolCommReceived drops self-sent,
+  -- broadcast (AQLoot.lua's OnProtocolCommReceived drops self-sent,
   -- non-whisper messages). This is specifically every OTHER raider
   -- observing the award over the wire, which is the whole point of the
   -- per-raider-independent-copy design -- no separate broadcast needed,
   -- the assignment data was already arriving here regardless.
-  if RqLoot.History and item and winner then
-    RqLoot.History:RecordAward(item, winner, assignmentReason, session.sessionId)
+  if AQLoot.History and item and winner then
+    AQLoot.History:RecordAward(item, winner, assignmentReason, session.sessionId)
   end
 
   -- Same TradeQueue hook as the local-session shortcut (OnProtocolAssignItem)
   -- -- every raider's client runs this for every assignment, so the
   -- holder/winner branch inside TradeQueue:OnItemAssigned covers all three
   -- roles (ML, physical holder, winner) regardless of whose broadcast it is.
-  if RqLoot.tradeQueue and item then
-    RqLoot.tradeQueue:OnItemAssigned(session, item, winner, assignmentReason, session:GetAssignmentHolder(item))
+  if AQLoot.tradeQueue and item then
+    AQLoot.tradeQueue:OnItemAssigned(session, item, winner, assignmentReason, session:GetAssignmentHolder(item))
   end
 
   if item and item.link and winner then
     -- No local chat echo here -- Master:OnAssignItem now sends a real
     -- SendChatMessage to RAID/PARTY, which every member (addon or not)
     -- already sees; printing a second, addon-only copy would duplicate it.
-    if RqLoot.Identity:IsSamePlayer(winner, RqLoot.Identity:GetLocalFullName() or RqLoot.player) then
-      if assignmentReason == RqLoot.Protocol.ASSIGNMENT.DISENCHANT then
+    if AQLoot.Identity:IsSamePlayer(winner, AQLoot.Identity:GetLocalFullName() or AQLoot.player) then
+      if assignmentReason == AQLoot.Protocol.ASSIGNMENT.DISENCHANT then
         -- Disenchant assignments never play the raid warning sound, regardless of the pref.
-        RqLoot:NotifyLocal(string.format("%s was assigned to you for disenchanting", item.link), nil, nil, nil, false)
+        AQLoot:NotifyLocal(string.format("%s was assigned to you for disenchanting", item.link), nil, nil, nil, false)
       else
-        RqLoot:NotifyLocal(string.format("You won %s", item.link))
+        AQLoot:NotifyLocal(string.format("You won %s", item.link))
       end
     end
   end
@@ -2903,11 +2941,11 @@ end
 -- row reload), minus the chat announcement -- reopening isn't a new award
 -- worth broadcasting to the raid.
 function Client:OnProtocolRemoteReopenItem(sender, envelope)
-  if RqLoot.Identity:IsSamePlayer(sender, RqLoot.player) then return end
+  if AQLoot.Identity:IsSamePlayer(sender, AQLoot.player) then return end
   local session = self.sessionsById[envelope.sessionId]
   -- Delayed/reordered traffic for an already-ended session must not
   -- resurrect it -- see the matching comment in OnProtocolPreloadBegin.
-  if not session and RqLoot.SessionRegistry:IsTombstoned(envelope.sessionId) then
+  if not session and AQLoot.SessionRegistry:IsTombstoned(envelope.sessionId) then
     return
   end
   local sessionWasUnknown = false
@@ -2915,14 +2953,14 @@ function Client:OnProtocolRemoteReopenItem(sender, envelope)
     -- Same gap/fix as GetSessionForAssignItem/GetSessionForItemAdded --
     -- used to silently drop with zero recovery trigger.
     sessionWasUnknown = true
-    local ownerGuid = select(1, RqLoot.Identity:ParseSessionId(envelope.sessionId))
+    local ownerGuid = select(1, AQLoot.Identity:ParseSessionId(envelope.sessionId))
     session = self:CreateRemoteSessionShell(sender, envelope.sessionId, ownerGuid, sender)
     self:RequestSync(envelope.sessionId, sender, "unknown_session")
   end
   if self:RejectNonOwnerMutation(sender, session) then return end
 
   -- allowForwardJump: see the comment in OnProtocolRemoteItemAdded.
-  local accepted, reason = RqLoot.SessionRegistry:ShouldAcceptBidRevision(envelope.sessionId, envelope.revision, true)
+  local accepted, reason = AQLoot.SessionRegistry:ShouldAcceptBidRevision(envelope.sessionId, envelope.revision, true)
 
   local itemId = envelope.itemId
   local reopened
@@ -2951,8 +2989,8 @@ function Client:OnProtocolRemoteReopenItem(sender, envelope)
   end
 
   local item = session:GetItemById(itemId)
-  if RqLoot.tradeQueue and item then
-    RqLoot.tradeQueue:OnItemReopened(session, item)
+  if AQLoot.tradeQueue and item then
+    AQLoot.tradeQueue:OnItemReopened(session, item)
   end
   local index = session:GetIndexOfItemId(itemId)
   if self:IsActiveWindowVisible(session) and index then
@@ -2966,8 +3004,8 @@ end
 function Client:OnLocalBidApplied(session, item, bid, bidder)
   if not session or not item then return end
 
-  if RqLoot.Identity:IsSamePlayer(bidder, RqLoot.player)
-    or RqLoot.Identity:IsSamePlayer(bidder, RqLoot.Identity:GetLocalFullName()) then
+  if AQLoot.Identity:IsSamePlayer(bidder, AQLoot.player)
+    or AQLoot.Identity:IsSamePlayer(bidder, AQLoot.Identity:GetLocalFullName()) then
     -- Only clear when the confirmed bid matches the optimistic selection.
     self:ClearPendingBid(nil, session.sessionId, item.itemId, bid)
   end
@@ -3014,7 +3052,7 @@ function Client:ApplyBidRequestEntry(sender, session, itemId, payload)
     return
   end
 
-  local bidderName = RqLoot.Identity:GetFullName(sender) or sender
+  local bidderName = AQLoot.Identity:GetFullName(sender) or sender
   local noteSpecified = payload.hasNote == true or payload.note ~= nil
   local ok = session:ApplyBidApplied(
     bidderName,
@@ -3043,8 +3081,8 @@ function Client:ApplyBidRequestEntry(sender, session, itemId, payload)
     end
   end
 
-  if RqLoot.master and RqLoot.master.session == session then
-    RqLoot.master:ReloadItem(session, item)
+  if AQLoot.master and AQLoot.master.session == session then
+    AQLoot.master:ReloadItem(session, item)
   end
 end
 
@@ -3058,7 +3096,7 @@ function Client:GetSessionForBidRequest(sender, envelope)
   -- double-apply it. SendCommMessage never actually loops a broadcast back
   -- to its own sender, so this is mostly a belt-and-suspenders guard, not
   -- something expected to fire in practice.
-  if RqLoot.Identity:IsSamePlayer(sender, RqLoot.player) then return nil end
+  if AQLoot.Identity:IsSamePlayer(sender, AQLoot.player) then return nil end
 
   local session = self:GetSessionById(envelope.sessionId)
   if not session then
@@ -3090,13 +3128,13 @@ function Client:GetSessionForBidRequest(sender, envelope)
   -- (that's the whole reason BID_REQUEST is a cheap raid-wide broadcast
   -- instead of the master having to push fat bidPool snapshots to every
   -- officer -- see the design discussion this implements). Gate on guild-
-  -- officer rank (RqLoot:IsGuildOfficer), checked locally with no network
+  -- officer rank (AQLoot:IsGuildOfficer), checked locally with no network
   -- round trip -- there is no separate authorization list to consult
   -- (see Master:GetTrustedOfficerGuids/IsTrustedOfficer, which this
   -- mirrors exactly). Anyone else just drops it here: no storage, no row
   -- reload, for the ~20+ raid members who were never going to look at
   -- this data at all.
-  if not RqLoot:IsGuildOfficer(RqLoot.player) then return nil end
+  if not AQLoot:IsGuildOfficer(AQLoot.player) then return nil end
 
   return session
 end
@@ -3127,7 +3165,7 @@ function Client:OnDeleteItem(sender, index)
   local session = self.sessions[sender]
 
   if not session then
-    RqLoot:Debug("Received", RqLoot.MESSAGE.DELETE_ITEM, "for untracked session", sender)
+    AQLoot:Debug("Received", AQLoot.MESSAGE.DELETE_ITEM, "for untracked session", sender)
     return
   end
 
@@ -3153,7 +3191,7 @@ function Client:OnSessionChanged(session, reloadDropdown, index)
 end
 
 function Client:ShowRollPrompt(itemLabel)
-  local T = RqLoot.Theme
+  local T = AQLoot.Theme
   if not self._rollPromptFrame then
     local f = CreateFrame("Frame", "AntiquityLootRollPrompt", UIParent, "BackdropTemplate")
     f:SetSize(280, 96)
@@ -3190,7 +3228,7 @@ function Client:ShowRollPrompt(itemLabel)
     end
     rollBtn:SetPoint("BOTTOM", 0, 12)
     rollBtn:SetScript("OnClick", function()
-      if type(_G.RandomRoll) == "function" then pcall(_G.RandomRoll, 1, 100) else RqLoot:Info("Please type /roll (1-100).") end
+      if type(_G.RandomRoll) == "function" then pcall(_G.RandomRoll, 1, 100) else AQLoot:Info("Please type /roll (1-100).") end
       f:Hide()
     end)
     local closeX = CreateFrame("Button", nil, f, "UIPanelCloseButton")
@@ -3219,8 +3257,8 @@ function Client:OnProtocolPublicRollRequest(sender, envelope)
     end
     local matched = false
     if ownerName then
-      if RqLoot.Identity and RqLoot.Identity.IsSamePlayer then
-        matched = RqLoot.Identity:IsSamePlayer(sender, ownerName)
+      if AQLoot.Identity and AQLoot.Identity.IsSamePlayer then
+        matched = AQLoot.Identity:IsSamePlayer(sender, ownerName)
       end
       if not matched then
         local sShort = tostring(sender):match("^([^%-]+)") or ""
@@ -3228,13 +3266,13 @@ function Client:OnProtocolPublicRollRequest(sender, envelope)
         matched = (sShort ~= "" and oShort ~= "" and sShort:lower() == oShort:lower())
       end
       if not matched then
-        RqLoot:Info("[Auto-Roll] Ignored roll request: sender=" .. tostring(sender) .. " owner=" .. tostring(ownerName))
+        AQLoot:Info("[Auto-Roll] Ignored roll request: sender=" .. tostring(sender) .. " owner=" .. tostring(ownerName))
         return
       end
-    elseif ownerGuid and RqLoot.Identity and RqLoot.Identity.GetGuid then
-      local sGuid = RqLoot.Identity:GetGuid(sender)
+    elseif ownerGuid and AQLoot.Identity and AQLoot.Identity.GetGuid then
+      local sGuid = AQLoot.Identity:GetGuid(sender)
       if sGuid and sGuid ~= ownerGuid then
-        RqLoot:Info("[Auto-Roll] Ignored roll request: guid mismatch")
+        AQLoot:Info("[Auto-Roll] Ignored roll request: guid mismatch")
         return
       end
     end
@@ -3263,7 +3301,7 @@ function Client:OnProtocolPublicRollRequest(sender, envelope)
   end
 
   -- 2. Fallback to full name (GetLocalFullName includes Forever surname), then UnitName("player").
-  local myFull = (RqLoot.Identity and RqLoot.Identity.GetLocalFullName and RqLoot.Identity:GetLocalFullName()) or ""
+  local myFull = (AQLoot.Identity and AQLoot.Identity.GetLocalFullName and AQLoot.Identity:GetLocalFullName()) or ""
   local myFullKey = (myFull:match("^([^%-]+)") or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower()
   local myFirst = ((UnitName("player") or ""):match("^([^%-]+)") or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower()
   local myFirstKey = myFirst
@@ -3277,7 +3315,7 @@ function Client:OnProtocolPublicRollRequest(sender, envelope)
     end
   end
   if not isEligible then
-    RqLoot:Debug("[Auto-Roll] Not eligible:", myFullKey, myFirstKey)
+    AQLoot:Debug("[Auto-Roll] Not eligible:", myFullKey, myFirstKey)
     return
   end
 
@@ -3290,7 +3328,7 @@ function Client:OnProtocolPublicRollRequest(sender, envelope)
     wf:RegisterEvent("CHAT_MSG_SYSTEM")
     wf:SetScript("OnEvent", function(_, _, text)
       if self._awaitingMyRollToken and type(text) == "string" and text:find("%(1%-100%)") then
-        local myFullName = (RqLoot.Identity and RqLoot.Identity.GetLocalFullName and RqLoot.Identity:GetLocalFullName()) or ""
+        local myFullName = (AQLoot.Identity and AQLoot.Identity.GetLocalFullName and AQLoot.Identity:GetLocalFullName()) or ""
         local myFullShort = (myFullName:match("^([^%-]+)") or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower()
         local myFirstShort = ((UnitName("player") or ""):match("^([^%-]+)") or ""):lower()
         local lowText = text:lower()
@@ -3306,13 +3344,13 @@ function Client:OnProtocolPublicRollRequest(sender, envelope)
 
   local rr = _G.RandomRoll
   if type(rr) ~= "function" then
-    RqLoot:Info("Auto-roll API (_G.RandomRoll) unavailable — please type /roll (1-100) for " .. tostring(itemLabel) .. ".")
+    AQLoot:Info("Auto-roll API (_G.RandomRoll) unavailable — please type /roll (1-100) for " .. tostring(itemLabel) .. ".")
     self:ShowRollPrompt(itemLabel)
     return
   end
   local ok, err = pcall(rr, 1, 100)
   if not ok then
-    RqLoot:Info("Auto-roll blocked (" .. tostring(err) .. ") — click Roll (1-100) for " .. tostring(itemLabel) .. ".")
+    AQLoot:Info("Auto-roll blocked (" .. tostring(err) .. ") — click Roll (1-100) for " .. tostring(itemLabel) .. ".")
     self:ShowRollPrompt(itemLabel)
     return
   end

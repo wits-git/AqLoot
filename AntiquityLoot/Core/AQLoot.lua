@@ -113,30 +113,30 @@ local GetAddOnMetadata = C_AddOns.GetAddOnMetadata
 -- AddonName is the AceAddon/options name every Core file looks up; the
 -- Forever fork lives in its own AddOns folder, which is what the client's
 -- metadata and asset paths are keyed by.
-local AddonName = "RqLoot"
+local AddonName = "AQLoot"
 local AddonFolder = "AntiquityLoot"
 local Version = GetAddOnMetadata(AddonFolder, "Version") or "0.0.0"
 -- Legacy versioned prefix is retained only to detect incompatible clients.
 local LegacyCommPrefix = AddonName..Version:sub(Version:find("[^.]*"))
 
-local RqLoot = LibStub("AceAddon-3.0"):NewAddon(AddonName, "AceComm-3.0", "AceEvent-3.0")
-RqLoot.version = Version
-RqLoot.addonFolder = AddonFolder
-RqLoot.GetNumTalentTabs, RqLoot.GetTalentTabInfo = GetNumTalentTabs, GetTalentTabInfo
+local AQLoot = LibStub("AceAddon-3.0"):NewAddon(AddonName, "AceComm-3.0", "AceEvent-3.0")
+AQLoot.version = Version
+AQLoot.addonFolder = AddonFolder
+AQLoot.GetNumTalentTabs, AQLoot.GetTalentTabInfo = GetNumTalentTabs, GetTalentTabInfo
 -- Forever: character names are two-part ("First Last"). UnitName returns the
 -- second part where other clients return a realm; senders and rosters use the
 -- space-joined form. Identity.lua owns the same rule for every other unit.
 do
   local first, second = UnitName("player")
-  RqLoot.player = (first and second and second ~= "") and (first.." "..second) or first
+  AQLoot.player = (first and second and second ~= "") and (first.." "..second) or first
 end
-RqLoot.playerClass = select(3, UnitClass("player"))
-RqLoot.legacyCommPrefix = LegacyCommPrefix
--- RqLoot.debugPrint = true
+AQLoot.playerClass = select(3, UnitClass("player"))
+AQLoot.legacyCommPrefix = LegacyCommPrefix
+-- AQLoot.debugPrint = true
 
 -- Constants
 
-RqLoot.BID = {
+AQLoot.BID = {
   MAIN_BIS = 1,
   MAIN_UPGRADE = 2,
   ALT_BIS = 3,
@@ -146,7 +146,7 @@ RqLoot.BID = {
   PASS = 7,
 }
 
-RqLoot.BID_TEXT = {
+AQLoot.BID_TEXT = {
   "Main BiS",
   "Main Upgrade",
   "Alt/Clone BiS",
@@ -156,7 +156,7 @@ RqLoot.BID_TEXT = {
   "Pass",
 }
 
-RqLoot.MESSAGE = {
+AQLoot.MESSAGE = {
   ADD_ITEM = "Add",
   ASSIGN_ITEM = "Assign",
   REOPEN_ITEM = "Reopen",
@@ -173,13 +173,13 @@ RqLoot.MESSAGE = {
   VIEW_RESPONSE = "View",
 }
 
-RqLoot.SEPARATOR = {
+AQLoot.SEPARATOR = {
   ARG = ";",
   ELEMENT = "+",
   MESSAGE = "&",
 }
 
-RqLoot.STATUS = {
+AQLoot.STATUS = {
   NONE = 0,
   BIDDING = 1,
   ASSIGNED = 2,
@@ -187,7 +187,7 @@ RqLoot.STATUS = {
 
 -- Lifecycle
 
-function RqLoot:OnInitialize()
+function AQLoot:OnInitialize()
   -- During initialization commands are queued
   self.initializing = true
   self.commandQueue = {}
@@ -206,8 +206,8 @@ function RqLoot:OnInitialize()
   self:MigratePrefs()
 
   -- Protocol v2 is the only mutation channel. Legacy prefix is detect-only.
-  self:RegisterComm(RqLoot.Protocol.PREFIX_MAIN, "OnProtocolCommReceived")
-  self:RegisterComm(RqLoot.Protocol.PREFIX_VERSION, "OnProtocolVersionReceived")
+  self:RegisterComm(AQLoot.Protocol.PREFIX_MAIN, "OnProtocolCommReceived")
+  self:RegisterComm(AQLoot.Protocol.PREFIX_VERSION, "OnProtocolVersionReceived")
   self:RegisterComm(LegacyCommPrefix, "OnLegacyCommReceived")
 
   self:RegisterOptionsTable()
@@ -225,19 +225,19 @@ function RqLoot:OnInitialize()
   self:RegisterEvent("ACTIVE_COMBAT_CONFIG_CHANGED")
   self:RegisterEvent("PARTY_LOOT_METHOD_CHANGED")
 
-  RqLoot.Identity:RefreshRoster()
-  RqLoot.Identity:RefreshGuildOfficers()
-  RqLoot.playerGuid = RqLoot.Identity:GetLocalGuid()
-  RqLoot.playerFullName = RqLoot.Identity:GetLocalFullName()
+  AQLoot.Identity:RefreshRoster()
+  AQLoot.Identity:RefreshGuildOfficers()
+  AQLoot.playerGuid = AQLoot.Identity:GetLocalGuid()
+  AQLoot.playerFullName = AQLoot.Identity:GetLocalFullName()
 
-  self.client = RqLoot.Client:Create()
-  self.master = RqLoot.Master:Create()
+  self.client = AQLoot.Client:Create()
+  self.master = AQLoot.Master:Create()
   self.client:BindOwnedSession(self.master.ownSession)
   -- Trade timers floating window disabled.
   self.tradeTimers = nil
-  self.tradeQueue = RqLoot.TradeQueue:Create()
-  self.lootRoll = RqLoot.LootRoll:Create()
-  self.rollPanel = RqLoot.RollPanel:Create()
+  self.tradeQueue = AQLoot.TradeQueue:Create()
+  self.lootRoll = AQLoot.LootRoll:Create()
+  self.rollPanel = AQLoot.RollPanel:Create()
   -- Eager, not lazy -- Autobid:Create() only loads persisted state and
   -- syncs the account-wide character snapshot (no window/frame gets built
   -- here, that's still lazy on first Show()), so this is cheap. Needs to
@@ -250,10 +250,10 @@ function RqLoot:OnInitialize()
   -- used" -- a missed award can never be recorded after the fact, so
   -- persistent history has to try to come online from the very first login,
   -- not the first time a window is opened. See Core/History.lua.
-  RqLoot.History:EnsureLoaded()
+  AQLoot.History:EnsureLoaded()
 end
 
-function RqLoot:OnEnable()
+function AQLoot:OnEnable()
   -- Drain coalesced NORMAL/BULK traffic. CTL still enforces byte fairness;
   -- this ticker only batches app-level coalesce (BID_APPLIED, HELLO, etc.).
   -- Idle: no ticker. Wake on enqueue, sleep when the queue empties.
@@ -262,7 +262,7 @@ function RqLoot:OnEnable()
   -- 3 sends per 0.15s = 20 msg/sec. Investigated raising this to relieve
   -- raid-scale congestion and concluded it's not the actual lever: CTL's own
   -- ChatThrottleLib.MAX_CPS is 800 bytes/sec (4000-byte burst), shared
-  -- across every addon on the client, not just RqLoot -- at typical bid
+  -- across every addon on the client, not just AQLoot -- at typical bid
   -- payload sizes (~200-230 bytes) that's a real ceiling of roughly 3-4
   -- msg/sec, well below this dial already. Raising maxPerTick would just
   -- hand CTL's own Ring queues more sends than they can drain, burning
@@ -282,11 +282,11 @@ function RqLoot:OnEnable()
   self.messageTimer = nil
 
   self.tombstoneTimer = C_Timer.NewTicker(60, function()
-    RqLoot.SessionRegistry:PurgeExpiredTombstones()
+    AQLoot.SessionRegistry:PurgeExpiredTombstones()
   end)
 end
 
-function RqLoot:OnDisable()
+function AQLoot:OnDisable()
   if self.messageTimer then
     self.messageTimer:Cancel()
     self.messageTimer = nil
@@ -302,7 +302,7 @@ function RqLoot:OnDisable()
 end
 
 -- Start (or keep) the drain ticker only while the coalesce queue has work.
-function RqLoot:EnsureMessageDrain()
+function AQLoot:EnsureMessageDrain()
   if self.messageTimer then return end
   local interval = self.messageInterval or 0.15
   self.messageTimer = C_Timer.NewTicker(interval, function()
@@ -314,7 +314,7 @@ function RqLoot:EnsureMessageDrain()
   end)
 end
 
-function RqLoot:PLAYER_ENTERING_WORLD(_, login, reload)
+function AQLoot:PLAYER_ENTERING_WORLD(_, login, reload)
   if login or reload then
     self:UnregisterEvent("PLAYER_ENTERING_WORLD")
     self:RecomputeTalentRanking()
@@ -324,7 +324,7 @@ function RqLoot:PLAYER_ENTERING_WORLD(_, login, reload)
     C_Timer.After(8, function()
       self.initializing = false
       if IsInGroup() then
-        local restored = RqLoot.Recovery:TryRestore(self.master)
+        local restored = AQLoot.Recovery:TryRestore(self.master)
         -- Restored owners already broadcast a snapshot; skip RAID sync storm.
         self:GROUP_JOINED(restored and "reload_restored" or "group_joined")
       end
@@ -336,7 +336,7 @@ function RqLoot:PLAYER_ENTERING_WORLD(_, login, reload)
   end
 end
 
-function RqLoot:GetGroupChannel()
+function AQLoot:GetGroupChannel()
   local isInGroup, isInRaid, isPartyLfg = _G.IsInGroup, _G.IsInRaid, _G.IsPartyLFG
 
   -- INSTANCE_CHAT only for real LFG/instance groups. Never call
@@ -363,9 +363,9 @@ function RqLoot:GetGroupChannel()
   return "WHISPER", self.player
 end
 
-function RqLoot:GROUP_JOINED(syncReason)
+function AQLoot:GROUP_JOINED(syncReason)
   if self.initializing then return end
-  RqLoot.Identity:RefreshRoster()
+  AQLoot.Identity:RefreshRoster()
 
   -- One-time, one-way capability announcement on join -- no ask-and-wait
   -- for replies (that round trip was removed: nothing left depends on
@@ -376,8 +376,8 @@ function RqLoot:GROUP_JOINED(syncReason)
   -- only once THEY next announce (their own later join/reload), not
   -- retroactively. MarkProbeWindow opens a short grace period for
   -- SKILL_LINES_CHANGED to correct a late-loading Enchanting skill scan.
-  RqLoot.Capabilities:MarkProbeWindow(6)
-  RqLoot.Capabilities:AnnounceSelf()
+  AQLoot.Capabilities:MarkProbeWindow(6)
+  AQLoot.Capabilities:AnnounceSelf()
 
   -- Session catch-up: owners push snapshots; raiders also wake-pull once if empty.
   local master = self.master
@@ -405,7 +405,7 @@ function RqLoot:GROUP_JOINED(syncReason)
   end
 end
 
-function RqLoot:GROUP_LEFT()
+function AQLoot:GROUP_LEFT()
   if self.master and self.master.ownSession and self.master.ownSession.published then
     -- SESSION_END is sent immediately inside PublishOwnedSessionEnd before queue clear.
     self.master:PublishOwnedSessionEnd("group_left")
@@ -413,9 +413,9 @@ function RqLoot:GROUP_LEFT()
     -- Drop the silent warm shell if we leave group mid-draft.
     local session = self.master.ownSession
     if session and session.sessionId then
-      RqLoot.messageQueue:PurgeSession(session.sessionId)
-      RqLoot:BroadcastProtocolImmediate(
-        RqLoot.Protocol.COMMAND.SESSION_END,
+      AQLoot.messageQueue:PurgeSession(session.sessionId)
+      AQLoot:BroadcastProtocolImmediate(
+        AQLoot.Protocol.COMMAND.SESSION_END,
         session.sessionId,
         session.itemRevision or 0,
         nil,
@@ -424,22 +424,22 @@ function RqLoot:GROUP_LEFT()
     end
     self.master:ResetPreloadState()
   end
-  RqLoot.Recovery:Clear()
-  RqLoot.Sync:Reset()
+  AQLoot.Recovery:Clear()
+  AQLoot.Sync:Reset()
   if self.lootRoll then self.lootRoll:ClearPolicy() end
   self.messageQueue:Clear()
-  RqLoot.SessionRegistry:ResetRuntime()
-  RqLoot.Capabilities:Reset()
+  AQLoot.SessionRegistry:ResetRuntime()
+  AQLoot.Capabilities:Reset()
   self.client:Reset()
   self.master:DisconnectViewers()
   self.master:StopViewingRemoteSession()
   self.legacyClients = {}
 end
 
-function RqLoot:BuildRosterMembershipKey()
+function AQLoot:BuildRosterMembershipKey()
   local parts = {}
-  if RqLoot.Identity and RqLoot.Identity.ForEachRoster then
-    RqLoot.Identity:ForEachRoster(function(guid)
+  if AQLoot.Identity and AQLoot.Identity.ForEachRoster then
+    AQLoot.Identity:ForEachRoster(function(guid)
       if guid then parts[#parts + 1] = guid end
     end)
   end
@@ -449,7 +449,7 @@ end
 
 -- Classic fires GROUP_ROSTER_UPDATE in bursts; coalesce work + only push
 -- catch-up snapshots when membership actually changed.
-function RqLoot:GROUP_ROSTER_UPDATE()
+function AQLoot:GROUP_ROSTER_UPDATE()
   if self.rosterUpdateHandle then return end
   self.rosterUpdateHandle = C_Timer.NewTimer(0.25, function()
     self.rosterUpdateHandle = nil
@@ -457,10 +457,10 @@ function RqLoot:GROUP_ROSTER_UPDATE()
   end)
 end
 
-function RqLoot:ProcessRosterUpdate()
+function AQLoot:ProcessRosterUpdate()
   local before = self._rosterMembershipKey
-  RqLoot.Identity:RefreshRoster()
-  RqLoot.Capabilities:PruneMissing()
+  AQLoot.Identity:RefreshRoster()
+  AQLoot.Capabilities:PruneMissing()
   local after = self:BuildRosterMembershipKey()
   self._rosterMembershipKey = after
   local membershipChanged = before ~= after
@@ -486,11 +486,11 @@ function RqLoot:ProcessRosterUpdate()
   end
 end
 
-function RqLoot:GUILD_ROSTER_UPDATE()
-  RqLoot.Identity:RefreshGuildOfficers()
+function AQLoot:GUILD_ROSTER_UPDATE()
+  AQLoot.Identity:RefreshGuildOfficers()
 end
 
-function RqLoot:SKILL_LINES_CHANGED()
+function AQLoot:SKILL_LINES_CHANGED()
   if self.professionRefreshHandle and self.professionRefreshHandle.Cancel then
     self.professionRefreshHandle:Cancel()
   end
@@ -498,15 +498,15 @@ function RqLoot:SKILL_LINES_CHANGED()
     self.professionRefreshHandle = nil
     -- Enchanting level HELLO only while an explicit Versions/DE probe is open.
     if not IsInGroup() then return end
-    if RqLoot.Capabilities and RqLoot.Capabilities:IsProbeActive() then
-      RqLoot.Capabilities:AnnounceSelf()
+    if AQLoot.Capabilities and AQLoot.Capabilities:IsProbeActive() then
+      AQLoot.Capabilities:AnnounceSelf()
     end
   end)
 end
 
 -- Commands
 
-function RqLoot:ProcessCommand(cmd, ...)
+function AQLoot:ProcessCommand(cmd, ...)
   local arg = select(1, ...)
 
   if type(arg) == "string" and (arg == "add" or arg:lower():match("^add%s+")) then
@@ -521,11 +521,11 @@ function RqLoot:ProcessCommand(cmd, ...)
     end
     local item
     if link then
-      item = RqLoot.Item:CreateForLink(link)
+      item = AQLoot.Item:CreateForLink(link)
     elseif rest then
       local numId = tonumber(rest:match("(%d+)"))
       if numId and numId > 0 then
-        item = RqLoot.Item:CreateForId(numId)
+        item = AQLoot.Item:CreateForId(numId)
       end
     end
     if not item then
@@ -551,14 +551,14 @@ function RqLoot:ProcessCommand(cmd, ...)
     local categoryID = self.optionsCategoryID or AddonName
     Settings.OpenToCategory(categoryID)
   elseif arg == "dlog" then
-    RqLoot.GUI:ShowLogWindow(self.debugLog)
+    AQLoot.GUI:ShowLogWindow(self.debugLog)
   elseif arg == "history clear" then
-    RqLoot.History:Clear()
+    AQLoot.History:Clear()
     self:Info("Loot history cleared.")
   elseif arg == "history" then
-    RqLoot.GUI:ToggleHistoryWindow()
+    AQLoot.GUI:ToggleHistoryWindow()
   elseif arg == "versions" or arg == "version" or arg == "ver" or arg == "caps" then
-    RqLoot.Capabilities:ShowRoster()
+    AQLoot.Capabilities:ShowRoster()
   elseif arg == "timers reset" or arg == "timer reset" or arg == "tt reset" then
     -- Escape hatch for the per-item hide feature -- without this, a
     -- mis-click (or an over-eager shift-click) permanently loses an item
@@ -579,21 +579,21 @@ function RqLoot:ProcessCommand(cmd, ...)
   elseif cmd == "aqpanel" or cmd == "aqlp" then
     if self.rollPanel then self.rollPanel:Toggle() end
   elseif cmd == "rqlm" and arg == "export" then
-    RqLoot.GUI:ShowLogWindow(self.master.ownSession.log)
+    AQLoot.GUI:ShowLogWindow(self.master.ownSession.log)
   elseif cmd == "rql" then
     -- UI toggles are safe during the post-login addon-message delay
     self.client:Toggle()
   elseif cmd == "rqlm" then
     self:Info("The Master Console has been replaced by /aqpanel.")
   elseif cmd == "rqlh" then
-    RqLoot.GUI:ToggleHistoryWindow()
+    AQLoot.GUI:ToggleHistoryWindow()
   elseif self.initializing then
     self:Info("Initializing... one moment please!")
     self.commandQueue[cmd] = true
   end
 end
 
-function RqLoot:ProcessQueuedCommands()
+function AQLoot:ProcessQueuedCommands()
   for cmd in pairs(self.commandQueue) do
     self:ProcessCommand(cmd)
   end
@@ -620,7 +620,7 @@ local function InMessagingLockdown()
   return value == true
 end
 
-function RqLoot:FlushHeldMessages()
+function AQLoot:FlushHeldMessages()
   if #heldMessages == 0 or InMessagingLockdown() then return end
   local held = heldMessages
   heldMessages = {}
@@ -634,12 +634,12 @@ function RqLoot:FlushHeldMessages()
   end
 end
 
-function RqLoot:SendCommSafe(prefix, text, channel, target, prio, callbackFn, callbackArg)
+function AQLoot:SendCommSafe(prefix, text, channel, target, prio, callbackFn, callbackArg)
   if InMessagingLockdown() then
     heldMessages[#heldMessages + 1] = { prefix, text, channel, target, prio, callbackFn, callbackArg }
     if not lockdownWatcher then
       lockdownWatcher = CreateFrame("Frame")
-      lockdownWatcher:SetScript("OnEvent", function() RqLoot:FlushHeldMessages() end)
+      lockdownWatcher:SetScript("OnEvent", function() AQLoot:FlushHeldMessages() end)
     end
     lockdownWatcher:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED")
     return
@@ -649,12 +649,12 @@ function RqLoot:SendCommSafe(prefix, text, channel, target, prio, callbackFn, ca
   self:SendCommMessage(prefix, text, channel, target, prio, callbackFn, callbackArg)
 end
 
-function RqLoot:BroadcastProtocol(command, sessionId, revision, itemId, payload)
+function AQLoot:BroadcastProtocol(command, sessionId, revision, itemId, payload)
   local channel, target = self:GetGroupChannel()
   self:SendProtocol(command, sessionId, revision, itemId, payload, channel, target)
 end
 
-function RqLoot:WhisperProtocol(command, sessionId, revision, itemId, payload, target)
+function AQLoot:WhisperProtocol(command, sessionId, revision, itemId, payload, target)
   if not target then
     self:Debug("Attempted to whisper invalid target", target)
     return
@@ -668,7 +668,7 @@ end
 -- than once at enqueue time. See Master:OnSessionStartChunkSent for the
 -- original use of this pattern and why "the enqueue call returned" isn't
 -- the same as "it actually went out."
-function RqLoot:WhisperProtocolImmediate(command, sessionId, revision, itemId, payload, target, priorityOverride, callbackFn, callbackArg)
+function AQLoot:WhisperProtocolImmediate(command, sessionId, revision, itemId, payload, target, priorityOverride, callbackFn, callbackArg)
   if not target then
     self:Debug("Attempted to whisper invalid target", target)
     return
@@ -676,17 +676,17 @@ function RqLoot:WhisperProtocolImmediate(command, sessionId, revision, itemId, p
   return self:SendProtocolImmediate(command, sessionId, revision, itemId, payload, "WHISPER", target, callbackFn, callbackArg, priorityOverride)
 end
 
-function RqLoot:SendProtocol(command, sessionId, revision, itemId, payload, channel, target)
-  local prio = RqLoot.Protocol:GetPriority(command)
+function AQLoot:SendProtocol(command, sessionId, revision, itemId, payload, channel, target)
+  local prio = AQLoot.Protocol:GetPriority(command)
   -- ALERT lifecycle traffic bypasses the app queue. NORMAL/BULK go through
   -- MessageQueue so BID_APPLIED / HELLO / SYNC can coalesce under load; CTL
   -- still applies byte-level fairness when the queue drains.
-  if prio == RqLoot.Protocol.PRIORITY.ALERT then
+  if prio == AQLoot.Protocol.PRIORITY.ALERT then
     return self:SendProtocolImmediate(command, sessionId, revision, itemId, payload, channel, target)
   end
 
-  local envelope = RqLoot.Protocol:CreateEnvelope(command, sessionId, revision, itemId, payload)
-  self.messageQueue:Enqueue(envelope, channel, target, RqLoot.Protocol.PREFIX_MAIN, prio)
+  local envelope = AQLoot.Protocol:CreateEnvelope(command, sessionId, revision, itemId, payload)
+  self.messageQueue:Enqueue(envelope, channel, target, AQLoot.Protocol.PREFIX_MAIN, prio)
 end
 
 -- Explicit immediate send (still uses the command's CTL priority).
@@ -697,32 +697,32 @@ end
 -- actually handed to SendCommMessage, false if encoding failed outright
 -- (callers relying on the callback firing should treat false as "it never
 -- will" and fall back accordingly).
-function RqLoot:BroadcastProtocolImmediate(command, sessionId, revision, itemId, payload, callbackFn, callbackArg)
+function AQLoot:BroadcastProtocolImmediate(command, sessionId, revision, itemId, payload, callbackFn, callbackArg)
   local channel, target = self:GetGroupChannel()
   return self:SendProtocolImmediate(command, sessionId, revision, itemId, payload, channel, target, callbackFn, callbackArg)
 end
 
-function RqLoot:SendProtocolImmediate(command, sessionId, revision, itemId, payload, channel, target, callbackFn, callbackArg, priorityOverride)
-  local envelope = RqLoot.Protocol:CreateEnvelope(command, sessionId, revision, itemId, payload)
-  local encodedPayload, err = RqLoot.Protocol:Encode(envelope)
+function AQLoot:SendProtocolImmediate(command, sessionId, revision, itemId, payload, channel, target, callbackFn, callbackArg, priorityOverride)
+  local envelope = AQLoot.Protocol:CreateEnvelope(command, sessionId, revision, itemId, payload)
+  local encodedPayload, err = AQLoot.Protocol:Encode(envelope)
   if not encodedPayload then
     self:Debug("Failed to encode immediate protocol envelope", err)
     return false
   end
 
-  local prio = priorityOverride or RqLoot.Protocol:GetPriority(command)
+  local prio = priorityOverride or AQLoot.Protocol:GetPriority(command)
   self:Debug("SendProtocolImmediate", command, sessionId, channel, target, encodedPayload and #encodedPayload)
-  RqLoot.Diagnostics:Mark("PERF", "SendCommMessage call", "command="..tostring(command), "bytes="..tostring(#encodedPayload), "prio="..tostring(prio))
-  self:SendCommSafe(RqLoot.Protocol.PREFIX_MAIN, encodedPayload, channel, target, prio, callbackFn, callbackArg)
-  RqLoot.Diagnostics:Mark("PERF", "SendCommMessage returned")
+  AQLoot.Diagnostics:Mark("PERF", "SendCommMessage call", "command="..tostring(command), "bytes="..tostring(#encodedPayload), "prio="..tostring(prio))
+  self:SendCommSafe(AQLoot.Protocol.PREFIX_MAIN, encodedPayload, channel, target, prio, callbackFn, callbackArg)
+  AQLoot.Diagnostics:Mark("PERF", "SendCommMessage returned")
   return true
 end
 
-function RqLoot:OnProtocolCommReceived(prefix, encodedPayload, channel, sender)
-  if sender == RqLoot.player and channel ~= "WHISPER" then return end
+function AQLoot:OnProtocolCommReceived(prefix, encodedPayload, channel, sender)
+  if sender == AQLoot.player and channel ~= "WHISPER" then return end
 
-  RqLoot.Diagnostics:Mark("PERF", "OnProtocolCommReceived entry", "bytes="..tostring(#encodedPayload), "sender="..tostring(sender))
-  local envelope, err = RqLoot.Protocol:Decode(encodedPayload)
+  AQLoot.Diagnostics:Mark("PERF", "OnProtocolCommReceived entry", "bytes="..tostring(#encodedPayload), "sender="..tostring(sender))
+  local envelope, err = AQLoot.Protocol:Decode(encodedPayload)
   if not envelope then
     self:Debug("Failed to decode protocol envelope", err, sender)
     return
@@ -732,20 +732,20 @@ function RqLoot:OnProtocolCommReceived(prefix, encodedPayload, channel, sender)
   self:DispatchCommand(envelope.command, sender, envelope)
 end
 
-function RqLoot:OnProtocolVersionReceived(prefix, encodedPayload, channel, sender)
-  if sender == RqLoot.player and channel ~= "WHISPER" then return end
+function AQLoot:OnProtocolVersionReceived(prefix, encodedPayload, channel, sender)
+  if sender == AQLoot.player and channel ~= "WHISPER" then return end
 
-  local envelope = select(1, RqLoot.Protocol:Decode(encodedPayload))
+  local envelope = select(1, AQLoot.Protocol:Decode(encodedPayload))
   if not envelope then return end
   self:DispatchCommand(envelope.command, sender, envelope)
 end
 
-function RqLoot:OnLegacyCommReceived(prefix, encodedPayload, channel, sender)
-  if sender == RqLoot.player and channel ~= "WHISPER" then return end
+function AQLoot:OnLegacyCommReceived(prefix, encodedPayload, channel, sender)
+  if sender == AQLoot.player and channel ~= "WHISPER" then return end
 
   -- Detect-only: mark incompatible clients. Do not apply legacy mutations.
   self.legacyClients[sender] = true
-  RqLoot.Capabilities:RecordLegacy(sender)
+  AQLoot.Capabilities:RecordLegacy(sender)
   self:Debug("Legacy client traffic from", sender, "- mutations ignored")
 
   local decodedPayload = LibDeflate:DecodeForWoWAddonChannel(encodedPayload)
@@ -755,11 +755,11 @@ function RqLoot:OnLegacyCommReceived(prefix, encodedPayload, channel, sender)
   local success, payload = LibSerialize:Deserialize(decompressedPayload)
   if not success then return end
 
-  local messages = self:Split(payload, RqLoot.SEPARATOR.MESSAGE)
+  local messages = self:Split(payload, AQLoot.SEPARATOR.MESSAGE)
   for i = 1, #messages do
-    local data = self:Split(messages[i], RqLoot.SEPARATOR.ARG)
+    local data = self:Split(messages[i], AQLoot.SEPARATOR.ARG)
     local msg = table.remove(data, 1)
-    if msg == RqLoot.MESSAGE.INIT then
+    if msg == AQLoot.MESSAGE.INIT then
       local remoteVersion = data[1]
       if remoteVersion then self:OnVersionReceived(remoteVersion) end
       self:Info(sender, "is running an incompatible AntiquityLoot build. Protocol v2 required.")
@@ -769,7 +769,7 @@ end
 
 -- Do not invoke this function directly.
 -- Drains the coalescing queue; Peek prefers ALERT, then NORMAL, then BULK.
-function RqLoot:SendCommImmediate()
+function AQLoot:SendCommImmediate()
   local sent = 0
   local maxPerTick = 3
   while sent < maxPerTick do
@@ -782,11 +782,11 @@ function RqLoot:SendCommImmediate()
       return
     end
 
-    prefix = prefix or RqLoot.Protocol.PREFIX_MAIN
+    prefix = prefix or AQLoot.Protocol.PREFIX_MAIN
     prio = prio or "NORMAL"
 
     if type(payload) == "table" then
-      local encodedPayload, err = RqLoot.Protocol:Encode(payload)
+      local encodedPayload, err = AQLoot.Protocol:Encode(payload)
       if not encodedPayload then
         self:Debug("Failed to encode protocol envelope", err)
       else
@@ -800,7 +800,7 @@ function RqLoot:SendCommImmediate()
         local nextPayload, nextChannel, nextTarget, nextPrefix = self.messageQueue:Peek()
         if type(nextPayload) ~= "string" then break end
         if not nextPayload or nextChannel ~= channel or nextTarget ~= target or nextPrefix ~= prefix then break end
-        payload = payload..RqLoot.SEPARATOR.MESSAGE..nextPayload
+        payload = payload..AQLoot.SEPARATOR.MESSAGE..nextPayload
         self.messageQueue:Dequeue()
       end
 
@@ -820,14 +820,14 @@ function RqLoot:SendCommImmediate()
   end
 end
 
-function RqLoot:OnVersionReceived(remoteVersion)
+function AQLoot:OnVersionReceived(remoteVersion)
   if not self.versionUpdateAvailable and self:CompareVersion(remoteVersion) > 0 then
     self.versionUpdateAvailable = true
     self:Info("A newer version", remoteVersion, "is available. Please consider updating.")
   end
 end
 
-function RqLoot:NotifyLocal(msg, r, g, b, playSound)
+function AQLoot:NotifyLocal(msg, r, g, b, playSound)
   if msg and self:GetPref("NotifyRaidNotice", true) and not InCombatLockdown() then
     local color = { r = r or 1, g = g or 0.96, b = b or 0.41 }
     RaidNotice_AddMessage(RaidWarningFrame, "[AntiquityLoot] "..msg, color, 5);
@@ -845,23 +845,23 @@ end
 
 -- Persistence
 
-RqLoot.PREFS_SCHEMA_VERSION = 2
+AQLoot.PREFS_SCHEMA_VERSION = 2
 
-function RqLoot:MigratePrefs()
+function AQLoot:MigratePrefs()
   if not self.prefs then self.prefs = AntiquityLootPrefs or {} end
 
   local schema = self.prefs.schemaVersion or 1
 
   -- Carry forward window geometry saved under the old NotaLoot frame names.
   local renames = {
-    NotaLootClientX = "RqLootClientX",
-    NotaLootClientY = "RqLootClientY",
-    NotaLootClientWidth = "RqLootClientWidth",
-    NotaLootClientHeight = "RqLootClientHeight",
-    NotaLootMasterX = "RqLootMasterX",
-    NotaLootMasterY = "RqLootMasterY",
-    NotaLootMasterWidth = "RqLootMasterWidth",
-    NotaLootMasterHeight = "RqLootMasterHeight",
+    NotaLootClientX = "AQLootClientX",
+    NotaLootClientY = "AQLootClientY",
+    NotaLootClientWidth = "AQLootClientWidth",
+    NotaLootClientHeight = "AQLootClientHeight",
+    NotaLootMasterX = "AQLootMasterX",
+    NotaLootMasterY = "AQLootMasterY",
+    NotaLootMasterWidth = "AQLootMasterWidth",
+    NotaLootMasterHeight = "AQLootMasterHeight",
   }
 
   for oldKey, newKey in pairs(renames) do
@@ -885,13 +885,13 @@ function RqLoot:MigratePrefs()
   end
 end
 
-function RqLoot:SetPref(key, value)
+function AQLoot:SetPref(key, value)
   if not self.prefs then self:MigratePrefs() end
   self.prefs[key] = value
   AntiquityLootPrefs = self.prefs
 end
 
-function RqLoot:GetPref(key, default)
+function AQLoot:GetPref(key, default)
   if not self.prefs then self:MigratePrefs() end
 
   if self.prefs[key] == nil then
@@ -907,58 +907,58 @@ end
 -- Defaults to ALT: a character that has never explicitly set this is more
 -- likely someone's off-character than their main, so err toward the lower-
 -- priority bid tree until they say otherwise.
-function RqLoot:GetCharacterRole()
+function AQLoot:GetCharacterRole()
   return "MAIN"
 end
 
-function RqLoot:SetCharacterRole(role)
+function AQLoot:SetCharacterRole(role)
   if type(AntiquityLootCharDB) ~= "table" then AntiquityLootCharDB = { schemaVersion = 1 } end
   AntiquityLootCharDB.characterRole = (role == "ALT") and "ALT" or "MAIN"
 end
 
 -- "Hide Selected" is a per-bidding preference like Role: Alt/Clone -- not
 -- something you'd want shared account-wide across alts.
-function RqLoot:GetHideSelectedPref()
+function AQLoot:GetHideSelectedPref()
   if type(AntiquityLootCharDB) ~= "table" then AntiquityLootCharDB = { schemaVersion = 1 } end
   return AntiquityLootCharDB.hideSelected == true
 end
 
-function RqLoot:SetHideSelectedPref(hidden)
+function AQLoot:SetHideSelectedPref(hidden)
   if type(AntiquityLootCharDB) ~= "table" then AntiquityLootCharDB = { schemaVersion = 1 } end
   AntiquityLootCharDB.hideSelected = hidden and true or false
 end
 
-function RqLoot:GetHideListItemsPref()
+function AQLoot:GetHideListItemsPref()
   if type(AntiquityLootCharDB) ~= "table" then AntiquityLootCharDB = { schemaVersion = 1 } end
   return AntiquityLootCharDB.hideListItems == true
 end
 
-function RqLoot:SetHideListItemsPref(hidden)
+function AQLoot:SetHideListItemsPref(hidden)
   if type(AntiquityLootCharDB) ~= "table" then AntiquityLootCharDB = { schemaVersion = 1 } end
   AntiquityLootCharDB.hideListItems = hidden and true or false
 end
 
-function RqLoot:GetClientScalePref()
+function AQLoot:GetClientScalePref()
   if type(AntiquityLootCharDB) ~= "table" then AntiquityLootCharDB = { schemaVersion = 1 } end
   local v = tonumber(AntiquityLootCharDB.clientScale)
   if not v then return 1.0 end
   return math.max(0.7, math.min(1.5, v))
 end
 
-function RqLoot:SetClientScalePref(scale)
+function AQLoot:SetClientScalePref(scale)
   if type(AntiquityLootCharDB) ~= "table" then AntiquityLootCharDB = { schemaVersion = 1 } end
   local v = tonumber(scale) or 1.0
   AntiquityLootCharDB.clientScale = math.max(0.7, math.min(1.5, v))
 end
 
-function RqLoot:GetClientTextSizePref()
+function AQLoot:GetClientTextSizePref()
   if type(AntiquityLootCharDB) ~= "table" then AntiquityLootCharDB = { schemaVersion = 1 } end
   local v = tonumber(AntiquityLootCharDB.clientTextSize)
   if not v then return 12 end
   return math.max(9, math.min(18, math.floor(v + 0.5)))
 end
 
-function RqLoot:SetClientTextSizePref(size)
+function AQLoot:SetClientTextSizePref(size)
   if type(AntiquityLootCharDB) ~= "table" then AntiquityLootCharDB = { schemaVersion = 1 } end
   local v = math.floor((tonumber(size) or 12) + 0.5)
   AntiquityLootCharDB.clientTextSize = math.max(9, math.min(18, v))
@@ -971,7 +971,7 @@ end
 -- the cached copy is missing, and again live on ACTIVE_TALENT_GROUP_CHANGED/
 -- PLAYER_TALENT_UPDATE/TRAIT_CONFIG_UPDATED. Cached in AntiquityLootCharDB purely so other code can read
 -- it without recomputing mid-session.
-function RqLoot:RecomputeTalentRanking()
+function AQLoot:RecomputeTalentRanking()
   if type(AntiquityLootCharDB) ~= "table" then AntiquityLootCharDB = { schemaVersion = 1 } end
 
   local _, classToken = UnitClass("player")
@@ -996,59 +996,59 @@ function RqLoot:RecomputeTalentRanking()
   return tabs
 end
 
-function RqLoot:GetTalentRanking()
+function AQLoot:GetTalentRanking()
   if type(AntiquityLootCharDB) ~= "table" then AntiquityLootCharDB = { schemaVersion = 1 } end
   -- Empty only for a character with no saved ranking whose talent data has
   -- not loaded yet.
   return AntiquityLootCharDB.talentRanking or self:RecomputeTalentRanking() or {}
 end
 
-function RqLoot:ACTIVE_TALENT_GROUP_CHANGED()
+function AQLoot:ACTIVE_TALENT_GROUP_CHANGED()
   self:RecomputeTalentRanking()
 end
 
-function RqLoot:PLAYER_TALENT_UPDATE()
+function AQLoot:PLAYER_TALENT_UPDATE()
   self:RecomputeTalentRanking()
 end
 
-function RqLoot:TRAIT_CONFIG_UPDATED()
+function AQLoot:TRAIT_CONFIG_UPDATED()
   self:RecomputeTalentRanking()
 end
 
 -- Forever's dual-spec swap between the two talent builds. Routed through the
 -- ACTIVE_TALENT_GROUP_CHANGED handler so everything hooked on a spec swap
 -- (Autobid's selection reset) runs for it.
-function RqLoot:ACTIVE_COMBAT_CONFIG_CHANGED()
+function AQLoot:ACTIVE_COMBAT_CONFIG_CHANGED()
   self:ACTIVE_TALENT_GROUP_CHANGED()
 end
 
 -- Utility
 
-function RqLoot:Debug(...)
+function AQLoot:Debug(...)
   if self.debugPrint then
     self:Info(...)
   end
   self:Log("[Debug]", ...)
 end
 
-function RqLoot:Info(...)
+function AQLoot:Info(...)
   print("|cFFFF6900[AntiquityLoot]|cFFFFFFFF", ...)
   self:Log("[Info]", ...)
 end
 
-function RqLoot:Error(...)
+function AQLoot:Error(...)
   print("|cFFFF6900[AntiquityLoot]|cFFFF0000 Error:|cFFFFFFFF", ...)
   self:Log("[Error]", ...)
 end
 
-function RqLoot:Log(...)
+function AQLoot:Log(...)
   if self:GetPref("DebugLog") then
-    if not self.debugLog then self.debugLog = RqLoot.DebugLog:Create() end
+    if not self.debugLog then self.debugLog = AQLoot.DebugLog:Create() end
     self.debugLog:Write(...)
   end
 end
 
-function RqLoot:Split(str, sep)
+function AQLoot:Split(str, sep)
   local t = {}
   for s in str:gmatch("([^"..sep.."]+)") do
     table.insert(t, s)
@@ -1056,8 +1056,8 @@ function RqLoot:Split(str, sep)
   return t
 end
 
-function RqLoot:IsGuildOfficer(playerName)
-  return RqLoot.Identity:IsGuildOfficer(playerName)
+function AQLoot:IsGuildOfficer(playerName)
+  return AQLoot.Identity:IsGuildOfficer(playerName)
 end
 
 -- Guards raid-wide session broadcasts (Master:PublishOwnedSessionStart, the
@@ -1068,7 +1068,7 @@ end
 -- passes through (nothing broadcasts there anyway), and the check itself is
 -- an opt-out preference in case a raid's leadership setup doesn't map onto
 -- Blizzard's leader/assist/master-looter model cleanly.
-function RqLoot:CanAccessLootMaster()
+function AQLoot:CanAccessLootMaster()
   if not IsInGroup() then return true end
   if UnitIsGroupLeader("player") then return true end
   if UnitIsGroupAssistant("player") then return true end
@@ -1076,7 +1076,7 @@ function RqLoot:CanAccessLootMaster()
   return false
 end
 
-function RqLoot:CanPublishSession()
+function AQLoot:CanPublishSession()
   if not self:GetPref("RequireLootAuthority", true) then return true end
   if not IsInGroup() then return true end
 
@@ -1093,11 +1093,11 @@ end
 -- tracking trade-time windows on looted items becomes useful. Edge-triggered
 -- on the loot-method change itself, so it won't fight a player who turns
 -- the timers back off while they remain master looter.
-function RqLoot:PARTY_LOOT_METHOD_CHANGED()
+function AQLoot:PARTY_LOOT_METHOD_CHANGED()
   -- Trade timers auto-open disabled.
 end
 
-function RqLoot:AddMessageSystem(target)
+function AQLoot:AddMessageSystem(target)
   if target.messageSystem then return end
 
   local messageSystem = {}
@@ -1110,7 +1110,7 @@ function RqLoot:AddMessageSystem(target)
   target.FireMessage = function(self, msg, ...) messageSystem.callbacks:Fire(msg, self, ...) end
 end
 
-function RqLoot:HookMessageSystem(target, callback)
+function AQLoot:HookMessageSystem(target, callback)
   if not target.messageSystem or target.messageSystem.hooked then return end
   target.messageSystem.hooked = true
 
@@ -1125,8 +1125,8 @@ end
 -- built on RegisterCallback/CallbackHandler-1.0 -- that library keys every
 -- registration by whatever `self` it's called with (events[eventname][self]
 -- = regfunc), so two independent modules registering for the same command
--- with the same self (e.g. `RqLoot:RegisterCallback(...)`, always self=
--- RqLoot) silently overwrite each other with no error. That's exactly what
+-- with the same self (e.g. `AQLoot:RegisterCallback(...)`, always self=
+-- AQLoot) silently overwrite each other with no error. That's exactly what
 -- happened with BID_REQUEST/BID_REQUEST_BATCH/VIEW_ACL: Master's handler
 -- always won over Client's, dropping mirrored bid/ACL traffic for every
 -- non-owner client. CallbackHandler-1.0 is a fine fit for genuinely dynamic
@@ -1135,9 +1135,9 @@ end
 -- set once, at Create() time, forever -- so a plain multi-handler list with
 -- no identity-keying at all removes the whole bug class instead of relying
 -- on every future call site remembering to pass a unique self.
-RqLoot.commandHandlers = {}
+AQLoot.commandHandlers = {}
 
-function RqLoot:AddCommandHandler(command, handler)
+function AQLoot:AddCommandHandler(command, handler)
   local handlers = self.commandHandlers[command]
   if not handlers then
     handlers = {}
@@ -1146,7 +1146,7 @@ function RqLoot:AddCommandHandler(command, handler)
   handlers[#handlers + 1] = handler
 end
 
-function RqLoot:DispatchCommand(command, sender, envelope)
+function AQLoot:DispatchCommand(command, sender, envelope)
   local handlers = self.commandHandlers[command]
   if not handlers then return end
   for i = 1, #handlers do
@@ -1154,7 +1154,7 @@ function RqLoot:DispatchCommand(command, sender, envelope)
   end
 end
 
-function RqLoot:CompareVersion(remoteVersion)
+function AQLoot:CompareVersion(remoteVersion)
   local versionRegex = "([^.]*).([^.]*).([^.]*)"
   local l1, l2, l3 = self.version:match(versionRegex)
   local r1, r2, r3 = remoteVersion:match(versionRegex)

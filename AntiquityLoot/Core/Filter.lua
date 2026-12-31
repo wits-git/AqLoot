@@ -1,9 +1,9 @@
-local RqLoot = LibStub("AceAddon-3.0"):GetAddon("RqLoot")
+local AQLoot = LibStub("AceAddon-3.0"):GetAddon("AQLoot")
 
 -- Abstract class
 
 local Filter = {}
-RqLoot.Filter = Filter
+AQLoot.Filter = Filter
 
 function Filter:Create(t)
   t = t or {}
@@ -322,7 +322,7 @@ function ClassFilter:Evaluate(item)
 
   -- Assume an unknown class can equip anything
   if not ClassFilterTable[self.classId] then
-    RqLoot:Debug("Unknown classId", self.classId)
+    AQLoot:Debug("Unknown classId", self.classId)
     return true
   end
 
@@ -345,9 +345,9 @@ function SelectedFilter:Evaluate(item)
   local client = self.client
   if not client or not client.activeSession then return true end
 
-  local me = RqLoot.Identity:GetLocalFullName() or RqLoot.player
+  local me = AQLoot.Identity:GetLocalFullName() or AQLoot.player
   local confirmedBid = client.activeSession:GetBidForPlayer(item, me)
-    or client.activeSession:GetBidForPlayer(item, RqLoot.player)
+    or client.activeSession:GetBidForPlayer(item, AQLoot.player)
   if confirmedBid ~= nil then return false end
 
   local pending = client:GetPendingBid(client.activeSession.sessionId, item.itemId)

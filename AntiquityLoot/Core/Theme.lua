@@ -1,7 +1,7 @@
-local RqLoot = LibStub("AceAddon-3.0"):GetAddon("RqLoot")
+local AQLoot = LibStub("AceAddon-3.0"):GetAddon("AQLoot")
 
 local Theme = {}
-RqLoot.Theme = Theme
+AQLoot.Theme = Theme
 
 local LCG = LibStub and LibStub("LibCustomGlow-1.0", true)
 local WHITE = "Interface\\Buttons\\WHITE8x8"

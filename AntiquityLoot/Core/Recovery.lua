@@ -1,7 +1,7 @@
-local RqLoot = LibStub("AceAddon-3.0"):GetAddon("RqLoot")
+local AQLoot = LibStub("AceAddon-3.0"):GetAddon("AQLoot")
 
 local Recovery = {}
-RqLoot.Recovery = Recovery
+AQLoot.Recovery = Recovery
 
 -- Lua APIs
 local ipairs, type, time, tostring = ipairs, type, time, tostring
@@ -97,7 +97,7 @@ local function ItemGuidStillPresent(guid)
   if not guid then return false end
 
   local found = false
-  RqLoot.Item:LocationInInventory(function(loc)
+  AQLoot.Item:LocationInInventory(function(loc)
     if C_Item.DoesItemExist(loc) and C_Item.GetItemGUID(loc) == guid then
       found = true
       return true
@@ -132,9 +132,9 @@ function Recovery:TryRestore(master)
   local snapshot = blob.snapshot
   local ok, err = self:ValidateSnapshotItems(snapshot)
   if not ok then
-    RqLoot:Info("Discarded stale loot session recovery ("..tostring(err)..").")
+    AQLoot:Info("Discarded stale loot session recovery ("..tostring(err)..").")
     if snapshot.sessionId then
-      RqLoot.SessionRegistry:EndSession(snapshot.sessionId, snapshot.itemRevision or 0, "recovery_failed",
+      AQLoot.SessionRegistry:EndSession(snapshot.sessionId, snapshot.itemRevision or 0, "recovery_failed",
         snapshot.bidRevision or 0)
     end
     self:Clear()
@@ -144,15 +144,15 @@ function Recovery:TryRestore(master)
   -- Replace the empty owned session with the recovered generation.
   local previous = master.ownSession
   if previous and previous.sessionId then
-    RqLoot.SessionRegistry:Unregister(previous.sessionId)
+    AQLoot.SessionRegistry:Unregister(previous.sessionId)
   end
   -- Unindex the pre-recovery empty owned session so the client dropdown does
   -- not keep a ghost "owned" entry with 0 items (hides "Your Session").
-  if RqLoot.client and previous then
-    RqLoot.client:UnindexSession(previous)
+  if AQLoot.client and previous then
+    AQLoot.client:UnindexSession(previous)
   end
 
-  local session = RqLoot.Session:CreateOwned({
+  local session = AQLoot.Session:CreateOwned({
     sessionId = snapshot.sessionId,
     itemRevision = 0,
     bidRevision = 0,
@@ -161,7 +161,7 @@ function Recovery:TryRestore(master)
   session:EnableLog()
   master:AttachSessionCallbacks(session)
   if not session:RestoreOwnedSnapshot(snapshot) then
-    RqLoot.SessionRegistry:EndSession(snapshot.sessionId, snapshot.itemRevision or 0, "recovery_failed",
+    AQLoot.SessionRegistry:EndSession(snapshot.sessionId, snapshot.itemRevision or 0, "recovery_failed",
       snapshot.bidRevision or 0)
     self:Clear()
     return false
@@ -172,28 +172,28 @@ function Recovery:TryRestore(master)
   if master.session == previous or not master.session then
     master.session = session
   end
-  RqLoot.client:BindOwnedSession(session)
+  AQLoot.client:BindOwnedSession(session)
   -- BindOwnedSession's auto-switch is conditional (won't steal a pinned
   -- remote session) and can leave self.activeSession pointing at the stale
   -- pre-restore session object, silently breaking every identity check
   -- (session == self.activeSession) that gates the open /rql window's
   -- refresh. This is unconditionally the player's own restored session, so
   -- force it.
-  RqLoot.client:SetActiveSession(session)
+  AQLoot.client:SetActiveSession(session)
 
   -- Immediate lean RAID snapshot so remotes recover without waiting on the queue.
   master:InvalidatePublicSnapshotCache()
   master:SeedSessionPresence()
   local snapshot = master:ClonePublicSnapshot({ autoOpen = true })
-  RqLoot:BroadcastProtocolImmediate(
-    RqLoot.Protocol.COMMAND.SESSION_SNAPSHOT,
+  AQLoot:BroadcastProtocolImmediate(
+    AQLoot.Protocol.COMMAND.SESSION_SNAPSHOT,
     session.sessionId,
     session.itemRevision,
     nil,
     snapshot
   )
 
-  RqLoot:Info("Restored your active loot session after reload.")
+  AQLoot:Info("Restored your active loot session after reload.")
   self:PersistOwnedSession(session)
   return true
 end

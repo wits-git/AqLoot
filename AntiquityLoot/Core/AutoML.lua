@@ -1,8 +1,8 @@
-local AddonName = "RqLoot"
-local RqLoot = LibStub("AceAddon-3.0"):GetAddon(AddonName)
+local AddonName = "AQLoot"
+local AQLoot = LibStub("AceAddon-3.0"):GetAddon(AddonName)
 
 local AutoML = {}
-RqLoot.AutoML = AutoML
+AQLoot.AutoML = AutoML
 
 local QUALITY_LABELS = {
   [2] = "Uncommon+",
@@ -18,19 +18,19 @@ local function StripRealm(name)
 end
 
 function AutoML:IsEnabled()
-  return RqLoot:GetPref("AutoML", false) and true or false
+  return AQLoot:GetPref("AutoML", false) and true or false
 end
 
 function AutoML:SetEnabled(val)
   val = val and true or false
-  RqLoot:SetPref("AutoML", val)
-  if RqLoot.RollPanel and RqLoot.RollPanel.frame and RqLoot.RollPanel.frame.autoMlPill then
-    RqLoot.RollPanel.frame.autoMlPill:SetChecked(val)
+  AQLoot:SetPref("AutoML", val)
+  if AQLoot.RollPanel and AQLoot.RollPanel.frame and AQLoot.RollPanel.frame.autoMlPill then
+    AQLoot.RollPanel.frame.autoMlPill:SetChecked(val)
   end
 end
 
 function AutoML:GetMinQuality()
-  return tonumber(RqLoot:GetPref("AutoMLQuality", 4)) or 4
+  return tonumber(AQLoot:GetPref("AutoMLQuality", 4)) or 4
 end
 
 function AutoML:IsMasterLooterPlayer()
@@ -62,7 +62,7 @@ end
 
 local function FindSelfCandidateIndex(slot)
   if not GetMasterLootCandidate then return nil end
-  local fullName = (RqLoot.Identity and RqLoot.Identity.GetLocalFullName and RqLoot.Identity:GetLocalFullName()) or ""
+  local fullName = (AQLoot.Identity and AQLoot.Identity.GetLocalFullName and AQLoot.Identity:GetLocalFullName()) or ""
   local myFull = StripRealm(fullName):lower()
   local myShort = StripRealm(UnitName("player") or ""):lower()
   if myFull == "" and myShort == "" then return nil end
@@ -98,7 +98,7 @@ local function IsItemSlot(slot)
 end
 
 local function PrintMsg(msg)
-  if not RqLoot:GetPref("AutoMLAnnounce", true) then return end
+  if not AQLoot:GetPref("AutoMLAnnounce", true) then return end
   DEFAULT_CHAT_FRAME:AddMessage("|cff9edbdd[AntiquityLoot]|r " .. msg)
 end
 
@@ -114,9 +114,9 @@ function AutoML:ShouldAutoMLSlot(slot)
   local link = GetLootSlotLink and GetLootSlotLink(slot) or nil
   if not link then return false, "no_link" end
 
-  local skipQuest = RqLoot:GetPref("AutoMLSkipQuest", true)
-  local skipLegendary = RqLoot:GetPref("AutoMLSkipLegendary", true)
-  local skipBoE = RqLoot:GetPref("AutoMLSkipBoE", false)
+  local skipQuest = AQLoot:GetPref("AutoMLSkipQuest", true)
+  local skipLegendary = AQLoot:GetPref("AutoMLSkipLegendary", true)
+  local skipBoE = AQLoot:GetPref("AutoMLSkipBoE", false)
   local minQuality = self:GetMinQuality()
 
   local itemName, _, itemQuality, _, _, itemType, _, _, _, _, _, _, _, bindType = GetItemInfoSafe(link)

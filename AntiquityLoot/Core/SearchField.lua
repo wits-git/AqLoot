@@ -1,4 +1,4 @@
-local RqLoot = LibStub("AceAddon-3.0"):GetAddon("RqLoot")
+local AQLoot = LibStub("AceAddon-3.0"):GetAddon("AQLoot")
 
 -- Lua APIs
 local getmetatable, setmetatable = getmetatable, setmetatable
@@ -8,7 +8,7 @@ local CreateFrame = CreateFrame
 
 local SearchField = {}
 SearchField.__index = SearchField
-RqLoot.SearchField = SearchField
+AQLoot.SearchField = SearchField
 
 local function UpdateText(self)
   if self.isFocused then return end
@@ -62,8 +62,8 @@ function SearchField:Create(parent)
   -- AceGUI-native EditBox (GUI.lua) instead of a hand-styled BackdropTemplate
   -- frame -- gets skinned automatically by whatever suite the player runs
   -- (ElvUI, etc.), the same passive way the dropdowns/buttons already are,
-  -- instead of RqLoot guessing at a suite's exact colors.
-  local searchField = RqLoot.GUI:CreateSkinnableEditBox(parent)
+  -- instead of AQLoot guessing at a suite's exact colors.
+  local searchField = AQLoot.GUI:CreateSkinnableEditBox(parent)
 	searchField:SetAutoFocus(false)
   searchField:SetTextInsets(6, 6, 0, 0)
   searchField:SetJustifyH("LEFT")
@@ -75,7 +75,7 @@ function SearchField:Create(parent)
   searchField:SetScript("OnTextChanged", function(self) EditBox_OnTextChanged(self) end)
   searchField:SetScript("OnEditFocusLost", function(self) EditBox_OnEditFocusLost(self) end)
 
-  searchField.filter = RqLoot.Filter:CreateForName()
+  searchField.filter = AQLoot.Filter:CreateForName()
 
   -- Add inheritence from SearchField
   local meta = getmetatable(searchField)

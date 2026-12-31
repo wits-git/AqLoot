@@ -1,8 +1,8 @@
-local RqLoot = LibStub("AceAddon-3.0"):GetAddon("RqLoot")
+local AQLoot = LibStub("AceAddon-3.0"):GetAddon("AQLoot")
 
 local LootRoll = {}
 LootRoll.__index = LootRoll
-RqLoot.LootRoll = LootRoll
+AQLoot.LootRoll = LootRoll
 
 -- Lua APIs
 local setmetatable = setmetatable
@@ -12,7 +12,7 @@ local CreateFrame, C_Timer, GetServerTime, time = CreateFrame, C_Timer, GetServe
 local GetLootRollItemInfo, RollOnLoot = GetLootRollItemInfo, RollOnLoot
 
 -- This entire module is about Blizzard's OWN Group Loot Need/Greed/Pass
--- popup -- a completely different system from RqLoot's council bidding
+-- popup -- a completely different system from AQLoot's council bidding
 -- (Session/Client/Master), which only ever runs under Master Loot. A raid
 -- using Group Loot never touches any of that; this is the addon's only
 -- code that reacts to it. Deliberately independent: no session, no bid, no
@@ -69,7 +69,7 @@ function LootRoll:Create()
   }, LootRoll)
 
   -- Persisted across reload/disconnect (per-character SavedVariables), but
-  -- only meaningful while still in the raid that set it -- RqLoot:GROUP_LEFT
+  -- only meaningful while still in the raid that set it -- AQLoot:GROUP_LEFT
   -- clears it via ClearPolicy, same "GROUP_LEFT clears X, rejoin needs Y"
   -- shape as the rest of this addon's raid-scoped ephemeral state.
   local saved = CharDB().lootRollPolicy
@@ -77,7 +77,7 @@ function LootRoll:Create()
     module.policy = saved
   end
 
-  RqLoot:AddCommandHandler(RqLoot.Protocol.COMMAND.LOOT_ROLL_POLICY, function(sender, envelope)
+  AQLoot:AddCommandHandler(AQLoot.Protocol.COMMAND.LOOT_ROLL_POLICY, function(sender, envelope)
     module:OnPolicyReceived(sender, envelope)
   end)
 
@@ -102,18 +102,18 @@ end
 -- already encodes "leader, assistant, or Master Looter, unless the raid's
 -- leadership setup doesn't fit that model" and the opt-out pref for it.
 function LootRoll:BroadcastPolicy(green, blue, epic, legendary)
-  if not RqLoot:CanPublishSession() then
-    RqLoot:Info("Only the raid leader, an assistant, or the Master Looter can set a raid loot-roll policy.")
+  if not AQLoot:CanPublishSession() then
+    AQLoot:Info("Only the raid leader, an assistant, or the Master Looter can set a raid loot-roll policy.")
     return false
   end
 
   local payload = { green = green, blue = blue, epic = epic, legendary = legendary }
-  RqLoot:BroadcastProtocolImmediate(RqLoot.Protocol.COMMAND.LOOT_ROLL_POLICY, nil, nil, nil, payload)
+  AQLoot:BroadcastProtocolImmediate(AQLoot.Protocol.COMMAND.LOOT_ROLL_POLICY, nil, nil, nil, payload)
 
   -- Apply to my own client immediately -- AceComm doesn't echo to self (same
   -- gap TradeTimers.lua's own comment documents for LOOT_ACK), so without
   -- this the ML's own rolls wouldn't follow the rule they just set.
-  self:ApplyPolicy(RqLoot.Identity:GetLocalFullName() or RqLoot.player, payload)
+  self:ApplyPolicy(AQLoot.Identity:GetLocalFullName() or AQLoot.player, payload)
   return true
 end
 
@@ -125,11 +125,11 @@ function LootRoll:OnPolicyReceived(sender, envelope)
   local payload = envelope and envelope.payload
   if type(payload) ~= "table" then return end
   self:ApplyPolicy(sender, payload)
-  local who = RqLoot.Identity:GetShortName(sender) or sender or "someone"
+  local who = AQLoot.Identity:GetShortName(sender) or sender or "someone"
   if self:IsIgnoringRaidPolicy() then
-    RqLoot:Info("Raid loot-roll policy updated by "..who.." (ignored -- you're using your own Loot Rolls settings).")
+    AQLoot:Info("Raid loot-roll policy updated by "..who.." (ignored -- you're using your own Loot Rolls settings).")
   else
-    RqLoot:Info("Raid loot-roll policy updated by "..who..".")
+    AQLoot:Info("Raid loot-roll policy updated by "..who..".")
   end
 end
 
@@ -138,7 +138,7 @@ end
 -- that already arrived, and unticking it follows the stored rule again
 -- without needing a fresh broadcast.
 function LootRoll:IsIgnoringRaidPolicy()
-  return RqLoot:GetPref("RollIgnoreRaidPolicy", false) and true or false
+  return AQLoot:GetPref("RollIgnoreRaidPolicy", false) and true or false
 end
 
 function LootRoll:ApplyPolicy(sender, payload)
@@ -154,7 +154,7 @@ function LootRoll:ApplyPolicy(sender, payload)
   CharDB().lootRollPolicy = policy
 end
 
--- Called on RqLoot:GROUP_LEFT -- a raid-wide rule must not silently keep
+-- Called on AQLoot:GROUP_LEFT -- a raid-wide rule must not silently keep
 -- applying to a completely different raid (or solo play) after you leave
 -- the one it was set for.
 function LootRoll:ClearPolicy()
@@ -173,7 +173,7 @@ function LootRoll:GetEffectiveResponse(qualityKey)
   end
 
   local prefKey = DEFAULT_PREF_KEY_BY_QUALITY[qualityKey]
-  local personalValue = prefKey and RqLoot:GetPref(prefKey, RESPONSE.NONE)
+  local personalValue = prefKey and AQLoot:GetPref(prefKey, RESPONSE.NONE)
   if personalValue and personalValue ~= RESPONSE.NONE then
     return personalValue
   end

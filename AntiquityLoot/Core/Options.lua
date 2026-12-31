@@ -1,8 +1,8 @@
 local AceConfig = LibStub("AceConfig-3.0")
 local AceConfigDialog = LibStub("AceConfigDialog-3.0")
 
-local AddonName = "RqLoot"
-local RqLoot = LibStub("AceAddon-3.0"):GetAddon(AddonName)
+local AddonName = "AQLoot"
+local AQLoot = LibStub("AceAddon-3.0"):GetAddon(AddonName)
 
 local AUTO_ADD_QUALITY_VALUES = {
   [3] = "Rare or higher",
@@ -31,7 +31,7 @@ local QUALITY_LABEL_BLUE = "|cff0070ddBlue|r"
 local QUALITY_LABEL_EPIC = "|cffa335eeEpic|r"
 local QUALITY_LABEL_LEGENDARY = "|cffff8000Legendary|r"
 
-function RqLoot:RegisterOptionsTable()
+function AQLoot:RegisterOptionsTable()
   local options = {
     name = string.format("AQLoot  |cff8b95a5v%s|r", self.version or "?"),
     type = "group",
@@ -102,7 +102,7 @@ function RqLoot:RegisterOptionsTable()
                 name = "Raid Versions",
                 type = "execute",
                 func = function()
-                  if RqLoot.Capabilities then RqLoot.Capabilities:ShowRoster() end
+                  if AQLoot.Capabilities then AQLoot.Capabilities:ShowRoster() end
                 end,
               },
             },
@@ -443,8 +443,8 @@ function RqLoot:RegisterOptionsTable()
             min = 60,
             max = 120,
             step = 1,
-            set = function(_, val) RqLoot.History:SetRetentionDays(val) end,
-            get = function() return RqLoot.History:GetRetentionDays() or 60 end,
+            set = function(_, val) AQLoot.History:SetRetentionDays(val) end,
+            get = function() return AQLoot.History:GetRetentionDays() or 60 end,
           },
           clearHistory = {
             order = 2,
@@ -453,7 +453,7 @@ function RqLoot:RegisterOptionsTable()
             type = "execute",
             confirm = true,
             confirmText = "Permanently erase all recorded loot history for this character?",
-            func = function() RqLoot.History:Clear() end,
+            func = function() AQLoot.History:Clear() end,
           },
         },
       },
@@ -477,8 +477,8 @@ function RqLoot:RegisterOptionsTable()
             name = "Open Debug Log",
             type = "execute",
             func = function()
-              if self.debugLog and RqLoot.GUI then
-                RqLoot.GUI:ShowLogWindow(self.debugLog)
+              if self.debugLog and AQLoot.GUI then
+                AQLoot.GUI:ShowLogWindow(self.debugLog)
               end
             end,
           },
@@ -488,7 +488,7 @@ function RqLoot:RegisterOptionsTable()
             desc = "Probe the raid for AntiquityLoot versions. Same as /aql versions.",
             type = "execute",
             func = function()
-              if RqLoot.Capabilities then RqLoot.Capabilities:ShowRoster() end
+              if AQLoot.Capabilities then AQLoot.Capabilities:ShowRoster() end
             end,
           },
         },
@@ -499,10 +499,10 @@ function RqLoot:RegisterOptionsTable()
   AceConfig:RegisterOptionsTable(AddonName, options)
   -- Root + child panels so Classic's options UI gets a clear sidebar, not one endless page.
   local _, categoryID = AceConfigDialog:AddToBlizOptions(AddonName, "AQLoot", nil, "general")
-  AceConfigDialog:AddToBlizOptions(AddonName, "Loot Master", AddonName, "lootMaster")
-  AceConfigDialog:AddToBlizOptions(AddonName, "Client", AddonName, "client")
-  AceConfigDialog:AddToBlizOptions(AddonName, "Loot Rolls", AddonName, "lootRolls")
-  AceConfigDialog:AddToBlizOptions(AddonName, "History", AddonName, "history")
-  AceConfigDialog:AddToBlizOptions(AddonName, "Developer", AddonName, "developer")
+  AceConfigDialog:AddToBlizOptions(AddonName, "Loot Master", "AQLoot", "lootMaster")
+  AceConfigDialog:AddToBlizOptions(AddonName, "Client", "AQLoot", "client")
+  AceConfigDialog:AddToBlizOptions(AddonName, "Loot Rolls", "AQLoot", "lootRolls")
+  AceConfigDialog:AddToBlizOptions(AddonName, "History", "AQLoot", "history")
+  AceConfigDialog:AddToBlizOptions(AddonName, "Developer", "AQLoot", "developer")
   self.optionsCategoryID = categoryID
 end

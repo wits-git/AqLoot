@@ -1,8 +1,8 @@
-local RqLoot = LibStub("AceAddon-3.0"):GetAddon("RqLoot")
+local AQLoot = LibStub("AceAddon-3.0"):GetAddon("AQLoot")
 
 local TradeQueue = {}
 TradeQueue.__index = TradeQueue
-RqLoot.TradeQueue = TradeQueue
+AQLoot.TradeQueue = TradeQueue
 
 local pairs, ipairs, setmetatable, table, time, tonumber = pairs, ipairs, setmetatable, table, time, tonumber
 local string = string
@@ -79,11 +79,11 @@ end
 
 local function ShortName(name)
   if not name then return nil end
-  return RqLoot.Identity:GetShortName(name) or name
+  return AQLoot.Identity:GetShortName(name) or name
 end
 
 local function SamePlayer(left, right)
-  return left and right and RqLoot.Identity:IsSamePlayer(left, right)
+  return left and right and AQLoot.Identity:IsSamePlayer(left, right)
 end
 
 local function FormatRemaining(seconds)
@@ -146,7 +146,7 @@ function TradeQueue:Create()
       -- clears these itself when it runs, so this deferred wipe is a
       -- harmless no-op in that case and only matters for a genuinely
       -- cancelled/failed trade (no completion message ever arrives).
-      RqLoot:Debug("TradeCompleteTrace TRADE_CLOSED wiping state")
+      AQLoot:Debug("TradeCompleteTrace TRADE_CLOSED wiping state")
       C_Timer.After(0, function()
         module.tradeTarget = nil
         module.tradedLinks = {}
@@ -177,7 +177,7 @@ function TradeQueue:OnEnteringWorld()
     self.bagsReady = true
     self:Reconcile()
     -- Re-open the list after reload/zone if the user had it open and items remain.
-    if RqLoot:CanAccessLootMaster() and self:GetCount() > 0 and not self.userHidden then
+    if AQLoot:CanAccessLootMaster() and self:GetCount() > 0 and not self.userHidden then
       self:Show(false)
     end
   end)
@@ -322,7 +322,7 @@ function TradeQueue:OnItemAssigned(session, item, winner, reason, holder)
     end
   end
 
-  local localName = RqLoot.Identity:GetLocalFullName() or RqLoot.player
+  local localName = AQLoot.Identity:GetLocalFullName() or AQLoot.player
   holder = holder or session.ownerName or session.owner
 
   if SamePlayer(holder, winner) then
@@ -376,18 +376,18 @@ function TradeQueue:OnItemAssigned(session, item, winner, reason, holder)
     guid = guid,
     link = item.link,
     texture = item.texture,
-    winner = RqLoot.Identity:GetFullName(winner) or winner,
-    counterparty = RqLoot.Identity:GetFullName(counterparty) or counterparty,
+    winner = AQLoot.Identity:GetFullName(winner) or winner,
+    counterparty = AQLoot.Identity:GetFullName(counterparty) or counterparty,
     direction = direction,
     sessionId = session.sessionId,
     itemId = item.itemId,
-    reason = reason or RqLoot.Protocol.ASSIGNMENT.STANDARD,
+    reason = reason or AQLoot.Protocol.ASSIGNMENT.STANDARD,
     assignedAt = NowServer(),
     ambiguousDuplicate = ambiguousDuplicate,
   }
 
   self:Reconcile()
-  if RqLoot:CanAccessLootMaster() then
+  if AQLoot:CanAccessLootMaster() then
     self:SetUserHidden(false)
     self:Show()
   end
@@ -439,7 +439,7 @@ function TradeQueue:UpdateTradeExpiry(entry, bag, slot)
     return false
   end
 
-  local remaining = RqLoot.Item.GetContainerTradeTimeRemaining(bag, slot)
+  local remaining = AQLoot.Item.GetContainerTradeTimeRemaining(bag, slot)
   entry.timerSampledAt = clientNow
 
   if remaining == 0 then
@@ -516,14 +516,14 @@ end
 function TradeQueue:GetTradeTarget()
   -- Unit name first: its two-part shape is known on Forever, while what the
   -- trade frame's recipient label shows there is not.
-  local text = RqLoot.Identity:GetUnitFullName("NPC")
+  local text = AQLoot.Identity:GetUnitFullName("NPC")
   if not text or text == "" then
     text = TradeFrameRecipientNameText:GetText()
     if text and text ~= "" then
       text = text:gsub("%(%*%)", ""):gsub("%s+$", "")
     end
   end
-  return text and (RqLoot.Identity:GetFullName(text) or text) or nil
+  return text and (AQLoot.Identity:GetFullName(text) or text) or nil
 end
 
 function TradeQueue:GetTradeTimeText(entry, bag, slot)
@@ -551,12 +551,12 @@ end
 
 function TradeQueue:StartTrade(entry)
   if not entry or not entry.counterparty then
-    RqLoot:Debug("TradeStartTrace bail", "no entry or no entry.counterparty")
+    AQLoot:Debug("TradeStartTrace bail", "no entry or no entry.counterparty")
     return
   end
   if InCombatLockdown() then
-    RqLoot:Debug("TradeStartTrace bail", "in combat lockdown", entry.counterparty)
-    RqLoot:Info("The trade list stays open in combat, but WoW blocks starting a trade.")
+    AQLoot:Debug("TradeStartTrace bail", "in combat lockdown", entry.counterparty)
+    AQLoot:Info("The trade list stays open in combat, but WoW blocks starting a trade.")
     return
   end
 
@@ -568,15 +568,15 @@ function TradeQueue:StartTrade(entry)
   -- the short name was ambiguous across a connected-realm cluster (a same
   -- name existing on more than one linked realm in the raid).
   local target = entry.counterparty
-  RqLoot:Debug("TradeStartTrace attempt", "counterparty="..tostring(entry.counterparty), "target="..tostring(target),
+  AQLoot:Debug("TradeStartTrace attempt", "counterparty="..tostring(entry.counterparty), "target="..tostring(target),
     "link="..tostring(entry.link))
   if not CheckInteractDistance(target, 2) then
-    RqLoot:Debug("TradeStartTrace bail", "not in interact range", target)
-    RqLoot:Info(ShortName(entry.counterparty) or target, "is not in trade range.")
+    AQLoot:Debug("TradeStartTrace bail", "not in interact range", target)
+    AQLoot:Info(ShortName(entry.counterparty) or target, "is not in trade range.")
     return
   end
   self.lastAttemptedTarget = entry.counterparty
-  RqLoot:Debug("TradeStartTrace InitiateTrade", target)
+  AQLoot:Debug("TradeStartTrace InitiateTrade", target)
   InitiateTrade(target)
 end
 
@@ -590,10 +590,10 @@ function TradeQueue:OnTradeShow()
   -- ambiguous whenever two outgoing entries share a link (see
   -- OnItemAssigned's ambiguousDuplicate handling above).
   self.pendingAutoFill = {}
-  RqLoot:Debug("TradeShowTrace entry", "resolvedTarget="..tostring(self.tradeTarget),
+  AQLoot:Debug("TradeShowTrace entry", "resolvedTarget="..tostring(self.tradeTarget),
     "lastAttempted="..tostring(self.lastAttemptedTarget))
   if not self.tradeTarget then
-    RqLoot:Debug("TradeShowTrace bail", "no trade target resolved")
+    AQLoot:Debug("TradeShowTrace bail", "no trade target resolved")
     return
   end
 
@@ -611,19 +611,19 @@ function TradeQueue:OnTradeShow()
         -- link (see OnItemAssigned) -- guessing here risks handing the
         -- wrong physical copy to the wrong person, so leave it for manual
         -- drag-and-drop instead.
-        RqLoot:Debug("TradeShowTrace skipped, ambiguous duplicate, needs manual trade", entry.link, entry.counterparty)
+        AQLoot:Debug("TradeShowTrace skipped, ambiguous duplicate, needs manual trade", entry.link, entry.counterparty)
       else
         local bag, slot = self:FindBagSlot(entry, reserved)
         if bag then
           reserved[bag..":"..slot] = true
           matches[#matches + 1] = { entry = entry, bag = bag, slot = slot }
         else
-          RqLoot:Debug("TradeShowTrace no bag slot found for queued item", entry.link, entry.counterparty)
+          AQLoot:Debug("TradeShowTrace no bag slot found for queued item", entry.link, entry.counterparty)
         end
       end
     end
   end
-  RqLoot:Debug("TradeShowTrace matched", #matches, "item(s) for", self.tradeTarget)
+  AQLoot:Debug("TradeShowTrace matched", #matches, "item(s) for", self.tradeTarget)
 
   self.tradeSessionId = (self.tradeSessionId or 0) + 1
   local showId = self.tradeSessionId
@@ -632,7 +632,7 @@ function TradeQueue:OnTradeShow()
     local match = matches[index]
     C_Timer.After(index * 0.1, function()
       if not TradeFrame:IsShown() or self.tradeSessionId ~= showId or self.tradeTarget ~= expectedTarget then
-        RqLoot:Debug("TradeShowTrace bail", "Trade window changed/closed before slot", index, "could be filled")
+        AQLoot:Debug("TradeShowTrace bail", "Trade window changed/closed before slot", index, "could be filled")
         return
       end
       local bag, slot = match.bag, match.slot
@@ -640,14 +640,14 @@ function TradeQueue:OnTradeShow()
       local currentGuid = C_Item.DoesItemExist(location) and C_Item.GetItemGUID(location)
       local currentLink = GetContainerItemLink(bag, slot)
       if match.entry.guid and currentGuid ~= match.entry.guid then
-        RqLoot:Debug("TradeShowTrace bail", "item moved (guid mismatch)", match.entry.link, bag, slot)
+        AQLoot:Debug("TradeShowTrace bail", "item moved (guid mismatch)", match.entry.link, bag, slot)
         return
       end
       if not match.entry.guid and currentLink ~= match.entry.link then
-        RqLoot:Debug("TradeShowTrace bail", "item moved (link mismatch)", match.entry.link, bag, slot)
+        AQLoot:Debug("TradeShowTrace bail", "item moved (link mismatch)", match.entry.link, bag, slot)
         return
       end
-      RqLoot:Debug("TradeShowTrace filling slot", index, match.entry.link, "bag="..tostring(bag), "slot="..tostring(slot))
+      AQLoot:Debug("TradeShowTrace filling slot", index, match.entry.link, "bag="..tostring(bag), "slot="..tostring(slot))
       self.pendingAutoFill[index] = match.entry.key
       ClearCursor()
       -- An award is always exactly 1 of an item -- if this slot's stack
@@ -668,7 +668,7 @@ function TradeQueue:OnTradeShow()
 end
 
 function TradeQueue:CaptureTradeLinks(playerAccepted, targetAccepted)
-  RqLoot:Debug("TradeCompleteTrace CaptureTradeLinks", "playerAccepted="..tostring(playerAccepted),
+  AQLoot:Debug("TradeCompleteTrace CaptureTradeLinks", "playerAccepted="..tostring(playerAccepted),
     "targetAccepted="..tostring(targetAccepted))
   if playerAccepted ~= 1 and targetAccepted ~= 1 then return end
   self.tradedLinks = {}
@@ -693,7 +693,7 @@ function TradeQueue:CaptureTradeLinks(playerAccepted, targetAccepted)
       theirsCount = theirsCount + 1
     end
   end
-  RqLoot:Debug("TradeCompleteTrace captured", mineCount, "mine,", theirsCount, "theirs")
+  AQLoot:Debug("TradeCompleteTrace captured", mineCount, "mine,", theirsCount, "theirs")
 end
 
 function TradeQueue:OnInfoMessage(messageType)
@@ -703,7 +703,7 @@ function TradeQueue:OnInfoMessage(messageType)
   -- identically to "traded items never clear from the Trade UI" with no
   -- error anywhere. Tracing both sides so a real trade proves it one way
   -- or the other instead of guessing from code inspection alone.
-  RqLoot:Debug("TradeCompleteTrace OnInfoMessage", "messageType="..tostring(messageType),
+  AQLoot:Debug("TradeCompleteTrace OnInfoMessage", "messageType="..tostring(messageType),
     "LE_GAME_ERR_TRADE_COMPLETE="..tostring(LE_GAME_ERR_TRADE_COMPLETE),
     "tradeTarget="..tostring(self.tradeTarget))
   if messageType ~= LE_GAME_ERR_TRADE_COMPLETE then return end
@@ -758,7 +758,7 @@ function TradeQueue:OnInfoMessage(messageType)
     end
   end
 
-  RqLoot:Debug("TradeCompleteTrace removed", removed, "traded link(s) from queue.db")
+  AQLoot:Debug("TradeCompleteTrace removed", removed, "traded link(s) from queue.db")
   self.tradedLinks = {}
   self.tradedTargetLinks = {}
   self.pendingAutoFill = {}
@@ -878,9 +878,9 @@ function TradeQueue:CreateRow(parent, index)
 end
 
 function TradeQueue:CreateWindow()
-  local frame = CreateFrame("Frame", "RqLootTradeQueue", UIParent, "BackdropTemplate")
-  local savedWidth = math.max(MIN_FRAME_WIDTH, RqLoot:GetPref("TradeQueueWidth") or (CONTENT_WIDTH + 20))
-  local savedHeight = math.max(MIN_FRAME_HEIGHT, math.min(MAX_FRAME_HEIGHT, RqLoot:GetPref("TradeQueueHeight") or FRAME_HEIGHT))
+  local frame = CreateFrame("Frame", "AQLootTradeQueue", UIParent, "BackdropTemplate")
+  local savedWidth = math.max(MIN_FRAME_WIDTH, AQLoot:GetPref("TradeQueueWidth") or (CONTENT_WIDTH + 20))
+  local savedHeight = math.max(MIN_FRAME_HEIGHT, math.min(MAX_FRAME_HEIGHT, AQLoot:GetPref("TradeQueueHeight") or FRAME_HEIGHT))
   frame:SetSize(savedWidth, savedHeight)
   frame:SetFrameStrata("DIALOG")
   frame:SetToplevel(true)
@@ -896,12 +896,12 @@ function TradeQueue:CreateWindow()
   frame:RegisterForDrag("LeftButton")
   frame:SetScript("OnDragStart", frame.StartMoving)
   frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
-  RqLoot.GUI:ApplyRclcBackdrop(frame, true)
+  AQLoot.GUI:ApplyRclcBackdrop(frame, true)
 
   -- Bottom-right resize grip, same affordance as TradeTimers (Gargul-style)
-  -- and every AceGUI-based RqLoot window (GUI.lua's CreateWindow) -- this
+  -- and every AceGUI-based AQLoot window (GUI.lua's CreateWindow) -- this
   -- window is hand-built rather than AceGUI, so it's reimplemented by hand.
-  local resize = CreateFrame("Button", "RqLootTradeQueueResize", frame)
+  local resize = CreateFrame("Button", "AQLootTradeQueueResize", frame)
   resize:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -3, 2)
   resize:SetSize(10, 10)
   resize:SetFrameLevel(500)
@@ -917,27 +917,27 @@ function TradeQueue:CreateWindow()
   end)
   resize:SetScript("OnMouseUp", function()
     frame:StopMovingOrSizing()
-    RqLoot:SetPref("TradeQueueWidth", math.floor(frame:GetWidth() + 0.5))
-    RqLoot:SetPref("TradeQueueHeight", math.floor(frame:GetHeight() + 0.5))
+    AQLoot:SetPref("TradeQueueWidth", math.floor(frame:GetWidth() + 0.5))
+    AQLoot:SetPref("TradeQueueHeight", math.floor(frame:GetHeight() + 0.5))
   end)
   frame.resize = resize
 
-  -- Ctrl+scroll rescale, same as every other RqLoot window (GUI:CreateWindow).
+  -- Ctrl+scroll rescale, same as every other AQLoot window (GUI:CreateWindow).
   -- Scale must be restored BEFORE the initial CENTER anchor below -- SetPoint's
   -- offset is interpreted in the frame's OWN scale, so restoring afterward
   -- would multiply the -300 offset by the saved scale instead of leaving it
   -- as a fixed 300 screen pixels.
   local MIN_SCALE, MAX_SCALE, SCALE_STEP = 0.6, 1.6, 0.05
   local scaleKey = "TradeQueueScale"
-  local savedScale = RqLoot:GetPref(scaleKey)
+  local savedScale = AQLoot:GetPref(scaleKey)
   if savedScale then
     frame:SetScale(math.max(MIN_SCALE, math.min(MAX_SCALE, savedScale)))
   end
   local scale = frame:GetScale() or 1
   frame:SetPoint("CENTER", UIParent, "CENTER", -300 / scale, 0)
-  RqLoot.GUI:AttachScaleHandler(frame, scaleKey, MIN_SCALE, MAX_SCALE, SCALE_STEP, false)
+  AQLoot.GUI:AttachScaleHandler(frame, scaleKey, MIN_SCALE, MAX_SCALE, SCALE_STEP, false)
 
-  local title = RqLoot.GUI:CreateTitlePill(frame, "AntiquityLoot Trade UI", 220)
+  local title = AQLoot.GUI:CreateTitlePill(frame, "AntiquityLoot Trade UI", 220)
   title:EnableMouse(true)
   title:RegisterForDrag("LeftButton")
   title:SetScript("OnDragStart", function() frame:StartMoving() end)
@@ -978,7 +978,7 @@ function TradeQueue:CreateWindow()
   empty:SetTextColor(0.8, 0.85, 0.9)
   frame.empty = empty
 
-  local close = RqLoot.GUI:CreateSkinnableButton(frame, CLOSE or "Close")
+  local close = AQLoot.GUI:CreateSkinnableButton(frame, CLOSE or "Close")
   close:SetSize(100, 25)
   close:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -10, 10)
   close:SetScript("OnClick", function() self:Hide(true) end)
@@ -1005,7 +1005,7 @@ function TradeQueue:CreateWindow()
 
   self.frame = frame
 
-  if RqLoot:GetPref("TradeQueueMinimized", false) then
+  if AQLoot:GetPref("TradeQueueMinimized", false) then
     self:SetMinimized(true)
   end
 
@@ -1018,7 +1018,7 @@ function TradeQueue:SetMinimized(minimized)
   minimized = minimized and true or false
   if minimized == self.minimized then return end
   self.minimized = minimized
-  RqLoot:SetPref("TradeQueueMinimized", minimized)
+  AQLoot:SetPref("TradeQueueMinimized", minimized)
 
   local frame = self.frame
   if not frame then return end
@@ -1060,8 +1060,8 @@ function TradeQueue:ToggleMinimized()
 end
 
 function TradeQueue:Refresh()
-  if RqLoot.master and RqLoot.master.UpdateStatusText then
-    RqLoot.master:UpdateStatusText()
+  if AQLoot.master and AQLoot.master.UpdateStatusText then
+    AQLoot.master:UpdateStatusText()
   end
   if not self.frame then return end
   local entries = self:GetEntries()
@@ -1112,9 +1112,9 @@ function TradeQueue:Refresh()
     -- Incoming rows point the other way -- I'm receiving, not giving.
     row.arrow:SetText(entry.direction == "incoming" and "<--" or "-->")
 
-    local reason = entry.reason == RqLoot.Protocol.ASSIGNMENT.DISENCHANT and " (DE)" or ""
+    local reason = entry.reason == AQLoot.Protocol.ASSIGNMENT.DISENCHANT and " (DE)" or ""
     row.recipient:SetText((ShortName(entry.counterparty) or "?")..reason)
-    local classColor = RAID_CLASS_COLORS and RAID_CLASS_COLORS[(RqLoot.Identity:Resolve(entry.counterparty) or {}).classFile]
+    local classColor = RAID_CLASS_COLORS and RAID_CLASS_COLORS[(AQLoot.Identity:Resolve(entry.counterparty) or {}).classFile]
     if classColor then
       row.recipient:SetTextColor(classColor.r, classColor.g, classColor.b)
     else
@@ -1136,9 +1136,9 @@ function TradeQueue:Refresh()
 end
 
 function TradeQueue:Show(force)
-  if not RqLoot:CanAccessLootMaster() then
+  if not AQLoot:CanAccessLootMaster() then
     if force then
-      RqLoot:Info("Only the Loot Master, Raid Leader, or Assistants can open the Trade Queue.")
+      AQLoot:Info("Only the Loot Master, Raid Leader, or Assistants can open the Trade Queue.")
     end
     return
   end
@@ -1190,7 +1190,7 @@ function TradeQueue:ClearAllPending()
   end
   self:Hide(false)
   self:Refresh()
-  if RqLoot.rollPanel and RqLoot.rollPanel.ScheduleRefresh then
-    RqLoot.rollPanel:ScheduleRefresh()
+  if AQLoot.rollPanel and AQLoot.rollPanel.ScheduleRefresh then
+    AQLoot.rollPanel:ScheduleRefresh()
   end
 end

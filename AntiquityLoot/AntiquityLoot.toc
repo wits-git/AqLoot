@@ -3,7 +3,7 @@
 ## IconTexture: Interface\AddOns\AntiquityLoot\Assets\Icon
 ## Notes: Built by Wit, forked off RqLoot — parallel roll panels, ranked-list auto-assign, and tied /roll tracking.
 ## Author: Wit
-## Version: 1.0.1
+## Version: 1.0.2
 ## X-Curse-Project-ID: 1911142
 ## Category: Loot
 ## Category-enUS: Loot
@@ -21,7 +21,7 @@
 ## SavedVariablesPerCharacter: AntiquityLootCharDB, AntiquityLootDebugLogDB
 
 embeds.xml
-Core\RqLoot.lua
+Core\AQLoot.lua
 Core\Diagnostics.lua
 Core\Protocol.lua
 Core\Identity.lua

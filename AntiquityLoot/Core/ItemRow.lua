@@ -1,9 +1,9 @@
 --[[-----------------------------------------------------------------------------
 Adapted from AceGUI-3.0 widget template
 -------------------------------------------------------------------------------]]
-local Type, Version = "RqLootItemRow", 11
+local Type, Version = "AQLootItemRow", 11
 local AceGUI = LibStub and LibStub("AceGUI-3.0", true)
-local RqLoot = LibStub("AceAddon-3.0"):GetAddon("RqLoot")
+local AQLoot = LibStub("AceAddon-3.0"):GetAddon("AQLoot")
 
 -- Lua APIs
 local math, pairs = math, pairs
@@ -15,7 +15,7 @@ local UIDropDownMenu_SetText = UIDropDownMenu_SetText
 
 local NOTE_ICON_UP = "Interface\\Buttons\\UI-GuildButton-PublicNote-Up"
 local NOTE_ICON_DISABLED = "Interface\\Buttons\\UI-GuildButton-PublicNote-Disabled"
-local NOTE_MAX = (RqLoot.Protocol and RqLoot.Protocol.NOTE_MAX_LENGTH) or 64
+local NOTE_MAX = (AQLoot.Protocol and AQLoot.Protocol.NOTE_MAX_LENGTH) or 64
 
 -- Fixed number of tier-button slots. Client.lua owns what each slot actually
 -- means (icon/label/semantic bid) via row.tierButtons[i]:SetIconTexture/
@@ -76,7 +76,7 @@ local function ComputeActionsFootprint(self)
     footprint = footprint + DELETE_BUTTON_WIDTH
   end
   if self.clientActionsVisible then
-    footprint = footprint + PASS_BUTTON_WIDTH + PASS_NOTE_GAP + NOTE_BUTTON_WIDTH + NOTE_TIER_GAP
+    footprint = footprint + PASS_BUTTON_WIDTH + 10
   else
     footprint = footprint + NO_ACTIONS_GAP
   end
@@ -287,7 +287,7 @@ local methods = {
   end,
 
   ["SetNote"] = function(self, note)
-    note = RqLoot.Protocol:SanitizeNote(note)
+    note = AQLoot.Protocol:SanitizeNote(note)
     self.note = note
     if self.noteEditbox and not self.noteEditbox:IsShown() then
       self.noteEditbox:SetText(note or "")
@@ -301,13 +301,13 @@ local methods = {
 
   ["GetNote"] = function(self)
     if self.noteEditbox and self.noteEditbox:IsShown() then
-      return RqLoot.Protocol:SanitizeNote(self.noteEditbox:GetText())
+      return AQLoot.Protocol:SanitizeNote(self.noteEditbox:GetText())
     end
     return self.note
   end,
 
   ["CommitNoteEditbox"] = function(self)
-    local note = RqLoot.Protocol:SanitizeNote(self.noteEditbox:GetText())
+    local note = AQLoot.Protocol:SanitizeNote(self.noteEditbox:GetText())
     self.noteEditbox:Hide()
     self:SetNote(note)
     if self.onNoteChanged then
@@ -338,13 +338,11 @@ local methods = {
     -- elements" directly would double-count whatever slack already exists
     -- between the window's real floor and this row's own bare minimum,
     -- inflating the name column even at the window's smallest size.
-    local nonNameWidth = ICON_MARGIN + ICON_SIZE + COLUMN_GAP + COLUMN_GAP
-    local minContainerWidth = self.minContainerWidth or (nonNameWidth + footprint + NAME_MIN_WIDTH)
-    local excess = math.max(0, (self.frame:GetWidth() or 0) - minContainerWidth)
-    local nameWidth = math.min(NAME_MIN_WIDTH + excess, NAME_MAX_WIDTH)
-    self.linkText:SetWidth(nameWidth)
+    local frameWidth = self.frame:GetWidth() or 0
+    local availableName = math.max(80, frameWidth - (ICON_MARGIN + ICON_SIZE + 8 + 8 + footprint + 6))
+    self.linkText:SetWidth(availableName)
     if self.onNameBudgetChanged then
-      self.onNameBudgetChanged(self:GetNameCharBudget())
+      self.onNameBudgetChanged(math.max(12, math.floor(availableName / 7.5)))
     end
 
     -- Row-centered chain (RIGHT/LEFT points throughout) -- every icon here
@@ -425,7 +423,7 @@ local methods = {
   end,
 
   ["OnDeletePressed"] = function(self)
-    self:FireMessage(RqLoot.MESSAGE.DELETE_ITEM)
+    self:FireMessage(AQLoot.MESSAGE.DELETE_ITEM)
   end,
 
   ["OnPassPressed"] = function(self)
@@ -492,6 +490,9 @@ local function Constructor()
   -- Width is set dynamically by LayoutRightControls (grows with the window,
   -- between NAME_MIN_WIDTH and NAME_MAX_WIDTH) -- initial SetWidth here is
   -- just a safe starting value before the first LayoutRightControls call.
+  local actionsCluster = CreateFrame("Frame", nil, frame)
+  actionsCluster:SetPoint("RIGHT", frame, "RIGHT", -6, 0)
+
   local linkText = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   do
     local path, size, flags = linkText:GetFont()
@@ -499,7 +500,7 @@ local function Constructor()
   end
   linkText:SetPoint("TOPLEFT", image, "TOPRIGHT", 8, 0)
   linkText:SetPoint("BOTTOMLEFT", image, "BOTTOMRIGHT", 8, 0)
-  linkText:SetWidth(NAME_MIN_WIDTH)
+  linkText:SetPoint("RIGHT", actionsCluster, "LEFT", -8, 0)
   linkText:SetJustifyH("LEFT")
 
   local tooltipRegion = CreateFrame("Button", nil, frame)
@@ -519,8 +520,7 @@ local function Constructor()
   -- already fully determine height, silently overriding SetSize -- this was
   -- the actual cause of the tier-button labels clipping past the row). A
   -- single point only pins X + Y-center, leaving SetSize's height in effect.
-  local actionsCluster = CreateFrame("Frame", nil, frame)
-  actionsCluster:SetPoint("LEFT", linkText, "RIGHT", COLUMN_GAP, 0)
+
 
   -- RTL layout: pass | note | tier buttons | (optional delete)
 
@@ -603,14 +603,14 @@ local function Constructor()
   -- SetTierButtonsVisible/SetDropdownVisible.
   local tierButtons = {}
   for i = 1, TIER_BUTTON_COUNT do
-    local btn = RqLoot.GUI:CreateIconBordered(
-      actionsCluster, "RqLootItemRowTier"..i.."_"..AceGUI:GetNextWidgetNum(Type),
+    local btn = AQLoot.GUI:CreateIconBordered(
+      actionsCluster, "AQLootItemRowTier"..i.."_"..AceGUI:GetNextWidgetNum(Type),
       nil, TIER_BUTTON_SIZE, true
     )
     tierButtons[i] = btn
   end
 
-  local dropdown = CreateFrame("Frame", "RqLootItemRowDropdown"..AceGUI:GetNextWidgetNum(Type), frame, "UIDropDownMenuTemplate")
+  local dropdown = CreateFrame("Frame", "AQLootItemRowDropdown"..AceGUI:GetNextWidgetNum(Type), frame, "UIDropDownMenuTemplate")
   UIDropDownMenu_SetWidth(dropdown, 160)
   dropdown:Hide()
 
@@ -722,7 +722,7 @@ local function Constructor()
     editbox:Hide()
   end)
   noteEditbox:SetScript("OnTextChanged", function(editbox)
-    local note = RqLoot.Protocol:SanitizeNote(editbox:GetText())
+    local note = AQLoot.Protocol:SanitizeNote(editbox:GetText())
     widget.note = note
     if note then
       noteButton:SetNormalTexture(NOTE_ICON_UP)
@@ -736,7 +736,7 @@ local function Constructor()
     end
   end)
 
-  RqLoot:AddMessageSystem(widget)
+  AQLoot:AddMessageSystem(widget)
   widget:LayoutRightControls()
 
   return AceGUI:RegisterAsContainer(widget)

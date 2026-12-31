@@ -1,7 +1,7 @@
-local RqLoot = LibStub("AceAddon-3.0"):GetAddon("RqLoot")
+local AQLoot = LibStub("AceAddon-3.0"):GetAddon("AQLoot")
 
 local Identity = {}
-RqLoot.Identity = Identity
+AQLoot.Identity = Identity
 
 -- Lua APIs
 local pairs, select, type, wipe, time, math = pairs, select, type, wipe, time, math

@@ -1,7 +1,7 @@
-local RqLoot = LibStub("AceAddon-3.0"):GetAddon("RqLoot")
+local AQLoot = LibStub("AceAddon-3.0"):GetAddon("AQLoot")
 
 local Sync = {}
-RqLoot.Sync = Sync
+AQLoot.Sync = Sync
 
 -- Lua APIs
 local pairs, wipe, string = pairs, wipe, string
@@ -85,7 +85,7 @@ function Sync:Request(sessionId, target, reason)
     -- to just the axis(es) genuinely behind instead of always the full
     -- snapshot. Absent (nil/0) for a session this client doesn't know
     -- about at all yet, which correctly falls through to "zero awareness".
-    local knownSession = RqLoot.SessionRegistry:Get(entry.sessionId)
+    local knownSession = AQLoot.SessionRegistry:Get(entry.sessionId)
     local payload = {
       reason = reasons[1] or reason,
       reasons = reasons,
@@ -94,16 +94,16 @@ function Sync:Request(sessionId, target, reason)
     }
 
     if IsGroupTarget(entry.target) then
-      RqLoot:BroadcastProtocol(
-        RqLoot.Protocol.COMMAND.SYNC_REQUEST,
+      AQLoot:BroadcastProtocol(
+        AQLoot.Protocol.COMMAND.SYNC_REQUEST,
         entry.sessionId,
         0,
         nil,
         payload
       )
     else
-      RqLoot:WhisperProtocol(
-        RqLoot.Protocol.COMMAND.SYNC_REQUEST,
+      AQLoot:WhisperProtocol(
+        AQLoot.Protocol.COMMAND.SYNC_REQUEST,
         entry.sessionId,
         0,
         nil,
@@ -119,5 +119,5 @@ end
 -- items yet), so it's not worth even the few bytes of including the field.
 -- SESSION_ACK is gone -- see Client.lua's "Protocol v2 events" comment.
 -- Enchanter capability now travels via ENCHANTER_REQUEST -> HELLO
--- (RqLoot.lua's OnProtocolEnchanterRequest), which reuses this same
+-- (AQLoot.lua's OnProtocolEnchanterRequest), which reuses this same
 -- ENCHANTER_SKILL_THRESHOLD gate.

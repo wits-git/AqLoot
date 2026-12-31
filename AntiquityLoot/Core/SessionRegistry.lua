@@ -1,7 +1,7 @@
-local RqLoot = LibStub("AceAddon-3.0"):GetAddon("RqLoot")
+local AQLoot = LibStub("AceAddon-3.0"):GetAddon("AQLoot")
 
 local SessionRegistry = {}
-RqLoot.SessionRegistry = SessionRegistry
+AQLoot.SessionRegistry = SessionRegistry
 
 -- Lua APIs
 local pairs, type, wipe, time, select = pairs, type, wipe, time, select
@@ -37,7 +37,7 @@ function SessionRegistry:GetByOwnerGuid(ownerGuid)
 end
 
 function SessionRegistry:GetOwnedSession()
-  return self:GetByOwnerGuid(RqLoot.Identity:GetLocalGuid())
+  return self:GetByOwnerGuid(AQLoot.Identity:GetLocalGuid())
 end
 
 function SessionRegistry:IsTombstoned(sessionId)
@@ -97,7 +97,7 @@ function SessionRegistry:EndSession(sessionId, itemRevision, reason, bidRevision
     bidRevision = bidRevision or (session and session.bidRevision) or 0,
     reason = reason or "ended",
     expiresAt = now + TOMBSTONE_TTL,
-    ownerGuid = session and session.ownerGuid or select(1, RqLoot.Identity:ParseSessionId(sessionId)),
+    ownerGuid = session and session.ownerGuid or select(1, AQLoot.Identity:ParseSessionId(sessionId)),
   }
 
   if session then

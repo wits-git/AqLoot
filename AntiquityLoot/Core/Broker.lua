@@ -1,4 +1,4 @@
-local RqLoot = LibStub("AceAddon-3.0"):GetAddon("RqLoot")
+local AQLoot = LibStub("AceAddon-3.0"):GetAddon("AQLoot")
 
 -- LibDataBroker publish: works with or without a display addon present
 -- (Titan, ChocolateBar, a minimap-button addon via LibDBIcon, etc). No
@@ -8,7 +8,7 @@ local ldb = LibStub("LibDataBroker-1.1", true)
 if not ldb then return end
 
 local Broker = {}
-RqLoot.Broker = Broker
+AQLoot.Broker = Broker
 
 local pairs, ipairs, table, string = pairs, ipairs, table, string
 local C_Timer = C_Timer
@@ -28,8 +28,8 @@ local function ComputeCounts()
   local rollsWaiting, waitingDecisions, wonCount = 0, 0, 0
   local wonItems = {}
 
-  local client = RqLoot.client
-  local localName = RqLoot.Identity and (RqLoot.Identity:GetLocalFullName() or RqLoot.player)
+  local client = AQLoot.client
+  local localName = AQLoot.Identity and (AQLoot.Identity:GetLocalFullName() or AQLoot.player)
   if not client or not client.sessionsById or not localName then
     return rollsWaiting, waitingDecisions, wonCount, wonItems
   end
@@ -41,7 +41,7 @@ local function ComputeCounts()
         if item then
           local winner = item.GetWinner and item:GetWinner()
           if winner then
-            if RqLoot.Identity:IsSamePlayer(winner, localName) then
+            if AQLoot.Identity:IsSamePlayer(winner, localName) then
               wonCount = wonCount + 1
               wonItems[#wonItems + 1] = item
             end
@@ -64,7 +64,7 @@ local function ComputeCounts()
   return rollsWaiting, waitingDecisions, wonCount, wonItems
 end
 
--- /run LibStub("AceAddon-3.0"):GetAddon("RqLoot").Broker:Test(3, 2, 1) --
+-- /run LibStub("AceAddon-3.0"):GetAddon("AQLoot").Broker:Test(3, 2, 1) --
 -- fakes counts for `seconds` (default 30) so the broker text/tooltip can be
 -- eyeballed in a display addon without a live session. Expires back to real
 -- ComputeCounts() automatically.
@@ -118,8 +118,8 @@ function dataobj.OnTooltipShow(tt)
 end
 
 function dataobj.OnClick()
-  if RqLoot.client and RqLoot.client.Show then
-    RqLoot.client:Show()
+  if AQLoot.client and AQLoot.client.Show then
+    AQLoot.client:Show()
   end
 end
 

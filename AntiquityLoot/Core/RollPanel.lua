@@ -1,8 +1,8 @@
-local RqLoot = LibStub("AceAddon-3.0"):GetAddon("RqLoot")
+local AQLoot = LibStub("AceAddon-3.0"):GetAddon("AQLoot")
 
 local RollPanel = {}
 RollPanel.__index = RollPanel
-RqLoot.RollPanel = RollPanel
+AQLoot.RollPanel = RollPanel
 
 -- Lua APIs
 local ipairs, pairs, next, tonumber, tostring, type = ipairs, pairs, next, tonumber, tostring, type
@@ -20,22 +20,22 @@ end
 
 local function NormalizeKey(name)
   if not name or name == "" then return nil end
-  local short = RqLoot.Identity and RqLoot.Identity:GetShortName(name) or name
+  local short = AQLoot.Identity and AQLoot.Identity:GetShortName(name) or name
   short = short:gsub("%-.*$", "")
   return string.lower(strtrim_local(short))
 end
 
 local function DisplayName(name)
   if not name or name == "" then return "?" end
-  return (RqLoot.Identity and RqLoot.Identity:GetShortName(name)) or name:gsub("%-.*$", "")
+  return (AQLoot.Identity and AQLoot.Identity:GetShortName(name)) or name:gsub("%-.*$", "")
 end
 
 local function ClassColoredName(name)
   local short = DisplayName(name)
   local classFile
-  if RqLoot.Identity and RqLoot.Identity.ForEachRoster then
+  if AQLoot.Identity and AQLoot.Identity.ForEachRoster then
     local targetKey = NormalizeKey(name)
-    RqLoot.Identity:ForEachRoster(function(_, entry)
+    AQLoot.Identity:ForEachRoster(function(_, entry)
       if not classFile and entry and entry.shortName and NormalizeKey(entry.shortName) == targetKey then
         classFile = entry.classFile
       end
@@ -49,7 +49,7 @@ local function ClassColoredName(name)
 end
 
 local function PlayerRankTag(name)
-  local rank = RqLoot.Identity and RqLoot.Identity.GetGuildRankName and RqLoot.Identity:GetGuildRankName(name)
+  local rank = AQLoot.Identity and AQLoot.Identity.GetGuildRankName and AQLoot.Identity:GetGuildRankName(name)
   if rank and rank ~= "" then
     return "|cff66ff99[" .. rank .. "]|r"
   end
@@ -57,10 +57,10 @@ local function PlayerRankTag(name)
 end
 
 local function GetPlayerClassFile(name)
-  if not name or not RqLoot.Identity or not RqLoot.Identity.ForEachRoster then return nil end
+  if not name or not AQLoot.Identity or not AQLoot.Identity.ForEachRoster then return nil end
   local targetKey = NormalizeKey(name)
   local found
-  RqLoot.Identity:ForEachRoster(function(_, entry)
+  AQLoot.Identity:ForEachRoster(function(_, entry)
     if not found and entry and entry.shortName and NormalizeKey(entry.shortName) == targetKey then
       found = entry.classFile
     end
@@ -79,7 +79,7 @@ local function SendRaidChat(msg)
   elseif IsInGroup() then
     SendChatMessage(msg, "PARTY")
   else
-    RqLoot:Info("[Announce] " .. msg)
+    AQLoot:Info("[Announce] " .. msg)
   end
 end
 
@@ -123,7 +123,7 @@ end
 
 -- Short designation label for unlisted bid display & raid chat announcements.
 local function ShortBidLabel(bid)
-  local P = RqLoot.Protocol
+  local P = AQLoot.Protocol
   local norm = (P and P:NormalizeBid(bid)) or bid
   if not norm then return "Bid" end
   if norm == "MAIN_BIS" or norm == "ALT_BIS" then return "BiS" end
@@ -144,7 +144,7 @@ end
 --   "Guild Master", "Officer" (or rank containing "main") -> MAIN
 --   Fallback (unranked / Pug / other rank) -> TMB playerRoles override, then fallbackIsAlt.
 local function ResolveIsAlt(player, key, fallbackIsAlt)
-  local rank = RqLoot.Identity and RqLoot.Identity.GetGuildRankName and RqLoot.Identity:GetGuildRankName(player)
+  local rank = AQLoot.Identity and AQLoot.Identity.GetGuildRankName and AQLoot.Identity:GetGuildRankName(player)
   if type(rank) == "string" and rank ~= "" then
     local lr = string.lower(strtrim_local(rank))
     if lr:find("officer alt", 1, true) or lr:find("alt", 1, true) then
@@ -171,7 +171,7 @@ end
 --   main list (1) > main upgrade (2) > main conditional (3) > main offspec (4) > main pvp (5)
 --   > alt list (6) > alt upgrade (7) > alt conditional (8) > alt offspec (9) > alt pvp (10)
 local function BidPriorityRank(bid, isAlt)
-  local P = RqLoot.Protocol
+  local P = AQLoot.Protocol
   local norm = (P and P:NormalizeBid(bid)) or bid
   if type(norm) ~= "string" then return 99 end
   local altOffset = isAlt and 5 or 0
@@ -241,8 +241,8 @@ function RollPanel:Create()
     rowPool = {},
   }, RollPanel)
 
-  if RqLoot.Protocol and RqLoot.Protocol.COMMAND and RqLoot.Protocol.COMMAND.LIST_STATUS_SYNC then
-    RqLoot:AddCommandHandler(RqLoot.Protocol.COMMAND.LIST_STATUS_SYNC, function(sender, envelope)
+  if AQLoot.Protocol and AQLoot.Protocol.COMMAND and AQLoot.Protocol.COMMAND.LIST_STATUS_SYNC then
+    AQLoot:AddCommandHandler(AQLoot.Protocol.COMMAND.LIST_STATUS_SYNC, function(sender, envelope)
       module:OnProtocolListStatusSync(sender, envelope)
     end)
   end
@@ -261,17 +261,17 @@ function RollPanel:Create()
 end
 
 function RollPanel:GetSession()
-  local master = RqLoot.master
+  local master = AQLoot.master
   if master and master.session then return master.session end
   if master and master.ownSession then return master.ownSession end
-  return RqLoot.client and RqLoot.client.activeSession
+  return AQLoot.client and AQLoot.client.activeSession
 end
 
 local function ResolveBlizzardItemId(item)
   if not item then return nil end
   local itemId = tonumber(item.blizzardItemId) or tonumber(item.id)
-  if not itemId and item.link and RqLoot.Protocol and RqLoot.Protocol.ExtractItemId then
-    itemId = tonumber(RqLoot.Protocol:ExtractItemId(item.link))
+  if not itemId and item.link and AQLoot.Protocol and AQLoot.Protocol.ExtractItemId then
+    itemId = tonumber(AQLoot.Protocol:ExtractItemId(item.link))
   end
   return itemId
 end
@@ -332,8 +332,8 @@ function RollPanel:GetPresentRankedEntries(item)
   end
 
   local rosterMap = {}
-  if RqLoot.Identity and RqLoot.Identity.ForEachRoster then
-    RqLoot.Identity:ForEachRoster(function(_, entry)
+  if AQLoot.Identity and AQLoot.Identity.ForEachRoster then
+    AQLoot.Identity:ForEachRoster(function(_, entry)
       if entry and entry.shortName then
         rosterMap[NormalizeKey(entry.shortName)] = entry.fullName or entry.shortName
       end
@@ -383,8 +383,8 @@ function RollPanel:ClassifyItem(session, item)
   local hasMainBid = false
   local passCount, upgCount, condCount, osCount = 0, 0, 0, 0
   for player, bid in pairs(session.bids[item.itemId] or {}) do
-    local norm = RqLoot.Protocol:NormalizeBid(bid) or bid
-    if norm and RqLoot.Protocol:IsPassLike(norm) then
+    local norm = AQLoot.Protocol:NormalizeBid(bid) or bid
+    if norm and AQLoot.Protocol:IsPassLike(norm) then
       passCount = passCount + 1
     elseif norm then
       local lbl = ShortBidLabel(norm)
@@ -413,7 +413,7 @@ function RollPanel:ClassifyItem(session, item)
     local active = {}
     for _, entry in ipairs(present) do
       local bid = session:GetBidForPlayer(item, entry.player)
-      if not bid or not RqLoot.Protocol:IsPassLike(bid) then
+      if not bid or not AQLoot.Protocol:IsPassLike(bid) then
         active[#active + 1] = entry
       end
     end
@@ -546,14 +546,14 @@ function RollPanel:BroadcastListedItems(session)
     end
   end
 
-  if RqLoot.client then
-    RqLoot.client.listedItemStatus = RqLoot.client.listedItemStatus or {}
-    RqLoot.client.listedItemStatus[session.sessionId] = map
+  if AQLoot.client then
+    AQLoot.client.listedItemStatus = AQLoot.client.listedItemStatus or {}
+    AQLoot.client.listedItemStatus[session.sessionId] = map
   end
 
-  if RqLoot.Protocol and RqLoot.Protocol.COMMAND and RqLoot.Protocol.COMMAND.LIST_STATUS_SYNC then
-    RqLoot:BroadcastProtocol(
-      RqLoot.Protocol.COMMAND.LIST_STATUS_SYNC,
+  if AQLoot.Protocol and AQLoot.Protocol.COMMAND and AQLoot.Protocol.COMMAND.LIST_STATUS_SYNC then
+    AQLoot:BroadcastProtocol(
+      AQLoot.Protocol.COMMAND.LIST_STATUS_SYNC,
       session.sessionId,
       0,
       nil,
@@ -567,12 +567,12 @@ function RollPanel:OnProtocolListStatusSync(sender, envelope)
   local payload = envelope and envelope.payload
   if not sessionId or type(payload) ~= "table" then return end
   local map = type(payload.items) == "table" and payload.items or {}
-  if RqLoot.client then
-    RqLoot.client.listedItemStatus = RqLoot.client.listedItemStatus or {}
-    RqLoot.client.listedItemStatus[sessionId] = map
-    if RqLoot.client.activeSession and RqLoot.client.activeSession.sessionId == sessionId then
-      if RqLoot.client.ReloadTable then
-        RqLoot.client:ReloadTable()
+  if AQLoot.client then
+    AQLoot.client.listedItemStatus = AQLoot.client.listedItemStatus or {}
+    AQLoot.client.listedItemStatus[sessionId] = map
+    if AQLoot.client.activeSession and AQLoot.client.activeSession.sessionId == sessionId then
+      if AQLoot.client.ReloadTable then
+        AQLoot.client:ReloadTable()
       end
     end
   end
@@ -695,7 +695,7 @@ function RollPanel:CancelActivePublicRoll(silent)
   local link = self.activePublicRoll.itemLink or "item"
   self.activePublicRoll = nil
   if not silent then
-    RqLoot:Info("Cancelled pending public roll for " .. link .. ".")
+    AQLoot:Info("Cancelled pending public roll for " .. link .. ".")
   end
   self:ScheduleRefresh()
 end
@@ -705,7 +705,7 @@ function RollPanel:StartPublicRoll(item, mode, targets, label)
   if not session or not item or not targets or #targets == 0 then return end
 
   if self.activePublicRoll and self.activePublicRoll.itemId ~= item.itemId then
-    RqLoot:Info("Another public roll is active for " .. tostring(self.activePublicRoll.itemLink or "another item") .. " — cancel it first or clear the session.")
+    AQLoot:Info("Another public roll is active for " .. tostring(self.activePublicRoll.itemLink or "another item") .. " — cancel it first or clear the session.")
     return
   end
 
@@ -713,7 +713,7 @@ function RollPanel:StartPublicRoll(item, mode, targets, label)
   if #targets == 1 then
     local only = targets[1]
     self.selectedWinners[item.itemId] = only.player
-    RqLoot:Info("Only " .. DisplayName(only.player) .. " is eligible for " .. itemLink .. " — ready to Award & Announce.")
+    AQLoot:Info("Only " .. DisplayName(only.player) .. " is eligible for " .. itemLink .. " — ready to Award & Announce.")
     self:Refresh()
     return
   end
@@ -741,7 +741,7 @@ function RollPanel:StartPublicRoll(item, mode, targets, label)
   local eligibleKeys = {}
   local eligibleGuids = {}
   local displayNames = {}
-  local myFull = (RqLoot.Identity and RqLoot.Identity.GetLocalFullName and RqLoot.Identity:GetLocalFullName()) or ""
+  local myFull = (AQLoot.Identity and AQLoot.Identity.GetLocalFullName and AQLoot.Identity:GetLocalFullName()) or ""
   local myFullKey = NormalizeKey(myFull) or ""
   local myName = (UnitName("player") or ""):match("^([^%-]+)") or ""
   local myKey = myFullKey ~= "" and myFullKey or myName:lower()
@@ -754,10 +754,10 @@ function RollPanel:StartPublicRoll(item, mode, targets, label)
       eligible[key] = { name = t.player, roll = nil }
       eligibleOrder[#eligibleOrder + 1] = key
       eligibleKeys[#eligibleKeys + 1] = key
-      local g = RqLoot.Identity and RqLoot.Identity.GetGuid and RqLoot.Identity:GetGuid(t.player) or nil
+      local g = AQLoot.Identity and AQLoot.Identity.GetGuid and AQLoot.Identity:GetGuid(t.player) or nil
       if g then eligibleGuids[#eligibleGuids + 1] = g end
       displayNames[#displayNames + 1] = DisplayName(t.player)
-      if (myGuid and g and g == myGuid) or key == myKey or key == myName:lower() or (RqLoot.Identity and RqLoot.Identity.IsSamePlayer and RqLoot.Identity:IsSamePlayer(t.player, myFull ~= "" and myFull or UnitName("player"))) then
+      if (myGuid and g and g == myGuid) or key == myKey or key == myName:lower() or (AQLoot.Identity and AQLoot.Identity.IsSamePlayer and AQLoot.Identity:IsSamePlayer(t.player, myFull ~= "" and myFull or UnitName("player"))) then
         selfIsEligible = true
       end
     end
@@ -783,7 +783,7 @@ function RollPanel:StartPublicRoll(item, mode, targets, label)
       listStr, label or "Upgrade", itemLink))
   end
 
-  if RqLoot.Protocol and RqLoot.Protocol.COMMAND and RqLoot.Protocol.COMMAND.PUBLIC_ROLL_REQUEST then
+  if AQLoot.Protocol and AQLoot.Protocol.COMMAND and AQLoot.Protocol.COMMAND.PUBLIC_ROLL_REQUEST then
     local reqPayload = {
       token = token,
       itemLink = itemLink,
@@ -793,8 +793,8 @@ function RollPanel:StartPublicRoll(item, mode, targets, label)
       eligibleGuids = eligibleGuids,
     }
     if IsInRaid() or IsInGroup() then
-      RqLoot:BroadcastProtocolImmediate(
-        RqLoot.Protocol.COMMAND.PUBLIC_ROLL_REQUEST,
+      AQLoot:BroadcastProtocolImmediate(
+        AQLoot.Protocol.COMMAND.PUBLIC_ROLL_REQUEST,
         session.sessionId,
         session.itemRevision or 0,
         item.itemId,
@@ -803,10 +803,10 @@ function RollPanel:StartPublicRoll(item, mode, targets, label)
     end
     for _, t in ipairs(targets) do
       local key = t.key or NormalizeKey(t.player)
-      if key and key ~= myKey and RqLoot.WhisperProtocolImmediate then
-        local whisperTarget = (RqLoot.Identity and RqLoot.Identity.GetFullName and RqLoot.Identity:GetFullName(t.player)) or t.player
-        RqLoot:WhisperProtocolImmediate(
-          RqLoot.Protocol.COMMAND.PUBLIC_ROLL_REQUEST,
+      if key and key ~= myKey and AQLoot.WhisperProtocolImmediate then
+        local whisperTarget = (AQLoot.Identity and AQLoot.Identity.GetFullName and AQLoot.Identity:GetFullName(t.player)) or t.player
+        AQLoot:WhisperProtocolImmediate(
+          AQLoot.Protocol.COMMAND.PUBLIC_ROLL_REQUEST,
           session.sessionId,
           session.itemRevision or 0,
           item.itemId,
@@ -822,17 +822,17 @@ function RollPanel:StartPublicRoll(item, mode, targets, label)
     local doLocalRoll = function()
       local rr = _G.RandomRoll
       if type(rr) ~= "function" then
-        RqLoot:Info("Auto-roll API (_G.RandomRoll) unavailable — please type /roll (1-100) for " .. itemLink .. ".")
-        if RqLoot.client and RqLoot.client.ShowRollPrompt then
-          RqLoot.client:ShowRollPrompt(itemLink)
+        AQLoot:Info("Auto-roll API (_G.RandomRoll) unavailable — please type /roll (1-100) for " .. itemLink .. ".")
+        if AQLoot.client and AQLoot.client.ShowRollPrompt then
+          AQLoot.client:ShowRollPrompt(itemLink)
         end
         return
       end
       local ok, err = pcall(rr, 1, 100)
       if not ok then
-        RqLoot:Info("Auto-roll blocked (" .. tostring(err) .. ") — click Roll (1-100) for " .. itemLink .. ".")
-        if RqLoot.client and RqLoot.client.ShowRollPrompt then
-          RqLoot.client:ShowRollPrompt(itemLink)
+        AQLoot:Info("Auto-roll blocked (" .. tostring(err) .. ") — click Roll (1-100) for " .. itemLink .. ".")
+        if AQLoot.client and AQLoot.client.ShowRollPrompt then
+          AQLoot.client:ShowRollPrompt(itemLink)
         end
         return
       end
@@ -840,9 +840,9 @@ function RollPanel:StartPublicRoll(item, mode, targets, label)
         C_Timer.After(1.0, function()
           local active = self.activePublicRoll
           if active and active.token == rollToken and active.eligible[myKey] and active.eligible[myKey].roll == nil then
-            RqLoot:Info("Auto-roll did not fire — click Roll (1-100) or type /roll for " .. itemLink .. ".")
-            if RqLoot.client and RqLoot.client.ShowRollPrompt then
-              RqLoot.client:ShowRollPrompt(itemLink)
+            AQLoot:Info("Auto-roll did not fire — click Roll (1-100) or type /roll for " .. itemLink .. ".")
+            if AQLoot.client and AQLoot.client.ShowRollPrompt then
+              AQLoot.client:ShowRollPrompt(itemLink)
             end
           end
         end)
@@ -1057,11 +1057,11 @@ function RollPanel:ImportRankedListText(text)
   if activeSess and activeSess.published and activeSess:IsLocallyOwned() then
     self:BroadcastListedItems(activeSess)
   end
-  if RqLoot.client and RqLoot.client.ReloadTable then
-    RqLoot.client:ReloadTable()
+  if AQLoot.client and AQLoot.client.ReloadTable then
+    AQLoot.client:ReloadTable()
   end
   if skippedReceived > 0 then
-    RqLoot:Info(string.format("Skipped %d already-received TMB item(s).", skippedReceived))
+    AQLoot:Info(string.format("Skipped %d already-received TMB item(s).", skippedReceived))
   end
   return playerCount, entryCount, nil
 end
@@ -1084,8 +1084,8 @@ function RollPanel:RecordAwardLog(item, winner, tag, isOffspec)
     itemName = item.link:match("%[(.-)%]") or item.link
   end
   local itemId = tonumber(item.blizzardItemId) or tonumber(item.id)
-  if not itemId and item.link and RqLoot.Protocol and RqLoot.Protocol.ExtractItemId then
-    itemId = tonumber(RqLoot.Protocol:ExtractItemId(item.link))
+  if not itemId and item.link and AQLoot.Protocol and AQLoot.Protocol.ExtractItemId then
+    itemId = tonumber(AQLoot.Protocol:ExtractItemId(item.link))
   end
   db.sessionLootLog[#db.sessionLootLog + 1] = {
     time = date and date("%H:%M") or "--:--",
@@ -1177,8 +1177,8 @@ function RollPanel:CreateLootLogWindow()
     return self.lootLogWindow
   end
 
-  local T = RqLoot.Theme
-  local f = CreateFrame("Frame", "RqLootLogFrame", UIParent, "BackdropTemplate")
+  local T = AQLoot.Theme
+  local f = CreateFrame("Frame", "AQLootLogFrame", UIParent, "BackdropTemplate")
   f:SetSize(580, 420)
   f:SetPoint("CENTER")
   f:SetFrameStrata("DIALOG")
@@ -1229,7 +1229,7 @@ function RollPanel:CreateLootLogWindow()
   scrollBg:SetPoint("BOTTOMRIGHT", -12, 46)
   T:ApplyBackdrop(scrollBg, T.COLORS.bgInput, T.COLORS.border, 1)
 
-  local scroll = CreateFrame("ScrollFrame", "RqLootLogScroll", scrollBg, "UIPanelScrollFrameTemplate")
+  local scroll = CreateFrame("ScrollFrame", "AQLootLogScroll", scrollBg, "UIPanelScrollFrameTemplate")
   scroll:SetPoint("TOPLEFT", 8, -8)
   scroll:SetPoint("BOTTOMRIGHT", -20, 8)
   T:SkinScrollbar(scroll)
@@ -1337,7 +1337,7 @@ function RollPanel:AwardAndAnnounce(item, winner, extraTag, otherRollsText, isRa
   local session = self:GetSession()
   if not session or not item or not winner then return end
   if not session:IsWritable() then
-    RqLoot:Info("Only the session owner (Loot Master) can assign items.")
+    AQLoot:Info("Only the session owner (Loot Master) can assign items.")
     return
   end
 
@@ -1349,7 +1349,7 @@ function RollPanel:AwardAndAnnounce(item, winner, extraTag, otherRollsText, isRa
   else
     msg = string.format("%s -> %s", itemLink, winnerShort)
   end
-  RqLoot.master:AssignItem(item, winner, isRandom and true or false)
+  AQLoot.master:AssignItem(item, winner, isRandom and true or false)
   if self.activePublicRoll and self.activePublicRoll.itemId == item.itemId then
     self.activePublicRoll = nil
   end
@@ -1375,13 +1375,13 @@ function RollPanel:AssignDisenchant(item, targetName)
   local session = self:GetSession()
   if not session or not item or not targetName then return end
   if not session:IsWritable() then
-    RqLoot:Info("Only the session owner (Loot Master) can assign items.")
+    AQLoot:Info("Only the session owner (Loot Master) can assign items.")
     return
   end
   local itemLink = item.link or item.name or "Item"
   local targetShort = DisplayName(targetName)
-  RqLoot:SetPref("LastDisenchanter", targetName)
-  RqLoot.master:AssignItem(item, targetName, false, RqLoot.Protocol.ASSIGNMENT.DISENCHANT)
+  AQLoot:SetPref("LastDisenchanter", targetName)
+  AQLoot.master:AssignItem(item, targetName, false, AQLoot.Protocol.ASSIGNMENT.DISENCHANT)
   self:RecordAwardLog(item, targetName, "Disenchant")
   SendRaidChat(string.format("%s -> %s (Disenchant)", itemLink, targetShort))
   self:ScheduleRefresh()
@@ -1391,12 +1391,12 @@ function RollPanel:DisenchantItem(item, anchor, forceMenu)
   local session = self:GetSession()
   if not session or not item then return end
   if not session:IsWritable() then
-    RqLoot:Info("Only the session owner (Loot Master) can assign items.")
+    AQLoot:Info("Only the session owner (Loot Master) can assign items.")
     return
   end
 
-  local enchanters = (RqLoot.Capabilities and RqLoot.Capabilities.ListEnchanters and RqLoot.Capabilities:ListEnchanters()) or {}
-  local lastName = RqLoot:GetPref("LastDisenchanter")
+  local enchanters = (AQLoot.Capabilities and AQLoot.Capabilities.ListEnchanters and AQLoot.Capabilities:ListEnchanters()) or {}
+  local lastName = AQLoot:GetPref("LastDisenchanter")
 
   if not forceMenu and lastName then
     for _, enchanter in ipairs(enchanters) do
@@ -1428,7 +1428,7 @@ function RollPanel:DisenchantItem(item, anchor, forceMenu)
       }
     end
   else
-    local selfName = (RqLoot.Identity and RqLoot.Identity:GetLocalFullName()) or RqLoot.player
+    local selfName = (AQLoot.Identity and AQLoot.Identity:GetLocalFullName()) or AQLoot.player
     if selfName then
       menu[#menu + 1] = {
         text = string.format("%s  |cff8b95a5(no enchanters detected)|r", DisplayName(selfName)),
@@ -1441,13 +1441,13 @@ function RollPanel:DisenchantItem(item, anchor, forceMenu)
     end
   end
 
-  RqLoot.GUI:ShowContextMenu(anchor, menu)
+  AQLoot.GUI:ShowContextMenu(anchor, menu)
 end
 
 function RollPanel:ConfirmAllUnique()
   local session = self:GetSession()
   if not session or not session:IsWritable() then
-    RqLoot:Info("Only the session owner (Loot Master) can assign items.")
+    AQLoot:Info("Only the session owner (Loot Master) can assign items.")
     return
   end
   local parts = {}
@@ -1457,7 +1457,7 @@ function RollPanel:ConfirmAllUnique()
       local cat, data = self:ClassifyItem(session, item)
       if cat == "unique" and data and data.winnerEntry then
         local w = data.winnerEntry
-        RqLoot.master:AssignItem(item, w.player, false)
+        AQLoot.master:AssignItem(item, w.player, false)
         local roleTag = w.isAlt and "Alt " or ""
         local logTag = string.format("%sList #%d", roleTag, w.rank)
         self:MarkListItemAwarded(item, w.player)
@@ -1468,7 +1468,7 @@ function RollPanel:ConfirmAllUnique()
     end
   end
   if #parts == 0 then
-    RqLoot:Info("No unique ranked-list items ready to auto-assign.")
+    AQLoot:Info("No unique ranked-list items ready to auto-assign.")
     return
   end
   PackAndSendChat(parts)
@@ -1557,7 +1557,7 @@ function RollPanel:RerollUnlistedTie(item, cands)
     end
   end
   if #targets < 2 then
-    RqLoot:Info("Only one bidder is in the top tier for " .. (item.link or item.name or "item") .. " — ready to Award & Announce.")
+    AQLoot:Info("Only one bidder is in the top tier for " .. (item.link or item.name or "item") .. " — ready to Award & Announce.")
     return
   end
   local newSurv = {}
@@ -1573,22 +1573,22 @@ end
 -- === UI Construction ===
 
 function RollPanel:SendLootForBids()
-  local master = RqLoot.master
+  local master = AQLoot.master
   local session = self:GetSession()
   if not master or not session then
-    RqLoot:Info("No active session found.")
+    AQLoot:Info("No active session found.")
     return
   end
   if session ~= master.ownSession or not session:IsLocallyOwned() then
-    RqLoot:Info("Only the session owner (Loot Master) can send loot for bids.")
+    AQLoot:Info("Only the session owner (Loot Master) can send loot for bids.")
     return
   end
   if session:GetItemCount() == 0 then
-    RqLoot:Info("No items in this session yet. Click Add All or Alt + Left-Click bag items first.")
+    AQLoot:Info("No items in this session yet. Click Add All or Alt + Left-Click bag items first.")
     return
   end
-  if not RqLoot:CanPublishSession() then
-    RqLoot:Info("Only the Raid Leader, Assistants, or Master Looter can send loot for bids.")
+  if not AQLoot:CanPublishSession() then
+    AQLoot:Info("Only the Raid Leader, Assistants, or Master Looter can send loot for bids.")
     return
   end
   if session.published then
@@ -1600,8 +1600,8 @@ function RollPanel:SendLootForBids()
     if IsInRaid() or IsInGroup() then
       local sid, rev = session.sessionId, session.itemRevision
       local sendForceOpen = function()
-        RqLoot:BroadcastProtocolImmediate(
-          RqLoot.Protocol.COMMAND.OPEN_CLIENT,
+        AQLoot:BroadcastProtocolImmediate(
+          AQLoot.Protocol.COMMAND.OPEN_CLIENT,
           sid,
           rev,
           nil,
@@ -1615,20 +1615,20 @@ function RollPanel:SendLootForBids()
       end
     end
   end
-  if RqLoot.client and RqLoot.client.ShowSessionById then
-    RqLoot.client:ShowSessionById(session.sessionId)
-  elseif RqLoot.client and RqLoot.client.Show then
-    RqLoot.client:Show()
+  if AQLoot.client and AQLoot.client.ShowSessionById then
+    AQLoot.client:ShowSessionById(session.sessionId)
+  elseif AQLoot.client and AQLoot.client.Show then
+    AQLoot.client:Show()
   end
-  if RqLoot.Theme then RqLoot.Theme:PlaySoftSound() end
+  if AQLoot.Theme then AQLoot.Theme:PlaySoftSound() end
   self:ScheduleRefresh()
 end
 
 function RollPanel:CreateImportWindow()
   if self.importWindow then return self.importWindow end
 
-  local T = RqLoot.Theme
-  local f = CreateFrame("Frame", "RqLootRollPanelImport", UIParent, "BackdropTemplate")
+  local T = AQLoot.Theme
+  local f = CreateFrame("Frame", "AQLootRollPanelImport", UIParent, "BackdropTemplate")
   f:SetSize(580, 440)
   f:SetPoint("CENTER")
   f:SetFrameStrata("DIALOG")
@@ -1664,7 +1664,7 @@ function RollPanel:CreateImportWindow()
   scrollBg:SetPoint("BOTTOMRIGHT", -12, 50)
   T:ApplyBackdrop(scrollBg, T.COLORS.bgInput, T.COLORS.border, 1)
 
-  local scroll = CreateFrame("ScrollFrame", "RqLootImportScroll", scrollBg, "UIPanelScrollFrameTemplate")
+  local scroll = CreateFrame("ScrollFrame", "AQLootImportScroll", scrollBg, "UIPanelScrollFrameTemplate")
   scroll:SetPoint("TOPLEFT", 8, -8)
   scroll:SetPoint("BOTTOMRIGHT", -20, 8)
   T:SkinScrollbar(scroll)
@@ -1710,7 +1710,7 @@ function RollPanel:CreateImportWindow()
     else
       status:SetText(string.format("|cff66ff99Imported %d players / %d list entries.|r", players, entries))
       edit:SetText("")
-      if RqLoot.Theme then RqLoot.Theme:PlaySoftSound() end
+      if AQLoot.Theme then AQLoot.Theme:PlaySoftSound() end
     end
   end)
 
@@ -1729,8 +1729,8 @@ end
 function RollPanel:CreateWindow()
   if self.window then return self.window end
 
-  local T = RqLoot.Theme
-  local f = CreateFrame("Frame", "RqLootRollPanel", UIParent, "BackdropTemplate")
+  local T = AQLoot.Theme
+  local f = CreateFrame("Frame", "AQLootRollPanel", UIParent, "BackdropTemplate")
   f:SetSize(1080, 640)
   f:SetPoint("CENTER")
   f:SetFrameStrata("HIGH")
@@ -1766,17 +1766,17 @@ function RollPanel:CreateWindow()
   closeBtn:SetPoint("RIGHT", -6, 0)
   closeBtn:SetScript("OnClick", function() f:Hide() end)
 
-  local autoMlPill = T:CreateTogglePill(hdr, "Auto-ML", RqLoot.AutoML and RqLoot.AutoML:IsEnabled() or false, function(checked)
-    if RqLoot.AutoML and RqLoot.AutoML.SetEnabled then
-      RqLoot.AutoML:SetEnabled(checked)
+  local autoMlPill = T:CreateTogglePill(hdr, "Auto-ML", AQLoot.AutoML and AQLoot.AutoML:IsEnabled() or false, function(checked)
+    if AQLoot.AutoML and AQLoot.AutoML.SetEnabled then
+      AQLoot.AutoML:SetEnabled(checked)
     else
-      RqLoot:SetPref("AutoML", checked)
+      AQLoot:SetPref("AutoML", checked)
     end
   end)
   autoMlPill:SetWidth(74)
   autoMlPill:SetPoint("RIGHT", closeBtn, "LEFT", -8, 0)
   autoMlPill:SetTooltipHandlers(function(button)
-    local status = RqLoot.AutoML and RqLoot.AutoML:GetStatusText() or "Off"
+    local status = AQLoot.AutoML and AQLoot.AutoML:GetStatusText() or "Off"
     GameTooltip:SetOwner(button, "ANCHOR_BOTTOM")
     GameTooltip:SetText("Auto-ML to Self: " .. status, 1, 0.82, 0)
     GameTooltip:AddLine("When you are the Master Looter, automatically Master Loot eligible boss drops to yourself on loot open.", 1, 1, 1, true)
@@ -1794,8 +1794,8 @@ function RollPanel:CreateWindow()
   local addAllBtn = T:CreateFlatButton(f, "Add All", 70, 24)
   addAllBtn:SetPoint("TOPLEFT", 12, -44)
   addAllBtn:SetScript("OnClick", function()
-    if RqLoot.master and RqLoot.master.AddAllTradeableItems then
-      RqLoot.master:AddAllTradeableItems()
+    if AQLoot.master and AQLoot.master.AddAllTradeableItems then
+      AQLoot.master:AddAllTradeableItems()
     end
     self:ScheduleRefresh()
   end)
@@ -1828,8 +1828,8 @@ function RollPanel:CreateWindow()
   local forceOpenBtn = T:CreateFlatButton(f, "Force Open", 86, 24)
   forceOpenBtn:SetPoint("LEFT", sendBidsBtn, "RIGHT", 6, 0)
   forceOpenBtn:SetScript("OnClick", function()
-    if RqLoot.master and RqLoot.master.ForceReopenClientForCurrentSession then
-      RqLoot.master:ForceReopenClientForCurrentSession()
+    if AQLoot.master and AQLoot.master.ForceReopenClientForCurrentSession then
+      AQLoot.master:ForceReopenClientForCurrentSession()
     end
   end)
   forceOpenBtn:SetTooltipHandlers(function(button)
@@ -1863,7 +1863,7 @@ function RollPanel:CreateWindow()
   local tradeBtn = T:CreateFlatButton(f, "Trade (0)", 78, 24)
   tradeBtn:SetPoint("LEFT", refreshBtn, "RIGHT", 6, 0)
   tradeBtn:SetScript("OnClick", function()
-    if RqLoot.tradeQueue then RqLoot.tradeQueue:Toggle() end
+    if AQLoot.tradeQueue then AQLoot.tradeQueue:Toggle() end
   end)
   tradeBtn:SetTooltipHandlers(function(button)
     GameTooltip:SetOwner(button, "ANCHOR_TOP")
@@ -1888,8 +1888,8 @@ function RollPanel:CreateWindow()
   })
   clearSessionBtn:SetPoint("TOPRIGHT", -12, -44)
   clearSessionBtn:SetScript("OnClick", function()
-    if RqLoot.master and RqLoot.master.OnClearButtonClicked then
-      RqLoot.master:OnClearButtonClicked()
+    if AQLoot.master and AQLoot.master.OnClearButtonClicked then
+      AQLoot.master:OnClearButtonClicked()
     end
   end)
   clearSessionBtn:SetTooltipHandlers(function(button)
@@ -1931,7 +1931,7 @@ function RollPanel:CreateWindow()
   f.summaryText = summaryText
 
   -- Scrollable content area
-  local scroll = CreateFrame("ScrollFrame", "RqLootRollPanelScroll", f, "UIPanelScrollFrameTemplate")
+  local scroll = CreateFrame("ScrollFrame", "AQLootRollPanelScroll", f, "UIPanelScrollFrameTemplate")
   scroll:SetPoint("TOPLEFT", 12, -98)
   scroll:SetPoint("BOTTOMRIGHT", -22, 16)
   T:SkinScrollbar(scroll)
@@ -1992,7 +1992,7 @@ function RollPanel:ScheduleRefresh()
 end
 
 local function CreateSectionHeader(parent, y, titleText, subtitleText, countNum, r, g, b)
-  local T = RqLoot.Theme
+  local T = AQLoot.Theme
   local bar = CreateFrame("Frame", nil, parent, "BackdropTemplate")
   bar:SetPoint("TOPLEFT", 2, -y)
   bar:SetPoint("TOPRIGHT", -2, -y)
@@ -2052,7 +2052,7 @@ local SIDE_STRIP_COLORS = {
 }
 
 function RollPanel:RefreshSideStrip(session, entries)
-  local T = RqLoot.Theme
+  local T = AQLoot.Theme
   local f = self.window
   if not f or not f.sideStrip then return end
   local strip = f.sideStrip
@@ -2139,7 +2139,7 @@ function RollPanel:RefreshSideStrip(session, entries)
 end
 
 function RollPanel:Refresh()
-  local T = RqLoot.Theme
+  local T = AQLoot.Theme
   local f = self.window or self:CreateWindow()
   local content = f.content
   local contentWidth = math.max(760, f:GetWidth() - 40)
@@ -2148,11 +2148,11 @@ function RollPanel:Refresh()
   self:ClearRenderedRows()
 
   if f.showAssignedPill then f.showAssignedPill:SetChecked(self.showAssigned) end
-  if f.autoMlPill and RqLoot.AutoML then f.autoMlPill:SetChecked(RqLoot.AutoML:IsEnabled()) end
+  if f.autoMlPill and AQLoot.AutoML then f.autoMlPill:SetChecked(AQLoot.AutoML:IsEnabled()) end
 
   -- Update Trade Queue count badge
   if f.tradeBtn then
-    local tc = (RqLoot.tradeQueue and RqLoot.tradeQueue.GetCount and RqLoot.tradeQueue:GetCount()) or 0
+    local tc = (AQLoot.tradeQueue and AQLoot.tradeQueue.GetCount and AQLoot.tradeQueue:GetCount()) or 0
     f.tradeBtn:SetText(string.format("Trade (%d)", tc))
   end
 
@@ -2272,8 +2272,8 @@ function RollPanel:Refresh()
         if item:GetWinner() then return end
         local liveCat, liveData = self:ClassifyItem(session, item)
         local liveWinner = liveCat == "unique" and liveData and liveData.winnerEntry
-        if not liveWinner or not RqLoot.Identity:IsSamePlayer(liveWinner.player, w.player) then
-          RqLoot:Info("Winner changed — panel refreshed. Please confirm again.")
+        if not liveWinner or not AQLoot.Identity:IsSamePlayer(liveWinner.player, w.player) then
+          AQLoot:Info("Winner changed — panel refreshed. Please confirm again.")
           self:Refresh()
           return
         end
@@ -2335,7 +2335,7 @@ function RollPanel:Refresh()
       local defaultWinner = self.selectedWinners[item.itemId] or (tied[1] and tied[1].player)
 
       for i, entry in ipairs(tied) do
-        local isPicked = RqLoot.Identity:IsSamePlayer(defaultWinner, entry.player)
+        local isPicked = AQLoot.Identity:IsSamePlayer(defaultWinner, entry.player)
         local lineBtn = CreateFrame("Button", nil, row, "BackdropTemplate")
         lineBtn:SetSize(contentWidth - 280, 18)
         lineBtn:SetPoint("TOPLEFT", 44, -(38 + (i - 1) * 20))
@@ -2374,7 +2374,7 @@ function RollPanel:Refresh()
         local winEntry = nil
         if manualPick then
           for _, e in ipairs(tied) do
-            if RqLoot.Identity:IsSamePlayer(manualPick, e.player) then winEntry = e break end
+            if AQLoot.Identity:IsSamePlayer(manualPick, e.player) then winEntry = e break end
           end
           if not winEntry then
             self.selectedWinners[item.itemId] = nil
@@ -2385,7 +2385,7 @@ function RollPanel:Refresh()
           local allRolled = true
           for _, e in ipairs(tied) do if e.roll == nil then allRolled = false break end end
           if not allRolled and #tied >= 2 then
-            RqLoot:Info("Wait for all rolls, cancel the round, or click a player's name to award manually.")
+            AQLoot:Info("Wait for all rolls, cancel the round, or click a player's name to award manually.")
             return
           end
           winEntry = tied[1]
@@ -2396,7 +2396,7 @@ function RollPanel:Refresh()
         local winRoll = winEntry.roll
         local others = {}
         for _, e in ipairs(tied) do
-          if not RqLoot.Identity:IsSamePlayer(winnerName, e.player) then
+          if not AQLoot.Identity:IsSamePlayer(winnerName, e.player) then
             others[#others + 1] = string.format("%s %s", DisplayName(e.player), e.roll and tostring(e.roll) or "no roll")
           end
         end
@@ -2520,7 +2520,7 @@ function RollPanel:Refresh()
       else
         local defaultWinner = self.selectedWinners[item.itemId] or cands[1].player
         for i, c in ipairs(cands) do
-          local isPicked = RqLoot.Identity:IsSamePlayer(defaultWinner, c.player)
+          local isPicked = AQLoot.Identity:IsSamePlayer(defaultWinner, c.player)
           local lineBtn = CreateFrame("Button", nil, row, "BackdropTemplate")
           lineBtn:SetSize(contentWidth - 280, 18)
           lineBtn:SetPoint("TOPLEFT", 44, -(38 + (i - 1) * 20))
@@ -2564,7 +2564,7 @@ function RollPanel:Refresh()
           local winCand = nil
           if manualPick then
             for _, c in ipairs(cands) do
-              if RqLoot.Identity:IsSamePlayer(manualPick, c.player) then
+              if AQLoot.Identity:IsSamePlayer(manualPick, c.player) then
                 winCand = c
                 break
               end
@@ -2577,7 +2577,7 @@ function RollPanel:Refresh()
             local autoPick = self.autoRollWinners and self.autoRollWinners[item.itemId]
             if autoPick then
               for _, c in ipairs(cands) do
-                if c.sort == topSort and RqLoot.Identity:IsSamePlayer(autoPick, c.player) then
+                if c.sort == topSort and AQLoot.Identity:IsSamePlayer(autoPick, c.player) then
                   winCand = c
                   break
                 end
@@ -2597,7 +2597,7 @@ function RollPanel:Refresh()
               end
             end
             if #topTier >= 2 and not allRolled then
-              RqLoot:Info("Click Roll Item, wait for all rolls, or click a player's name to award manually.")
+              AQLoot:Info("Click Roll Item, wait for all rolls, or click a player's name to award manually.")
               return
             end
             winCand = cands[1]
@@ -2607,7 +2607,7 @@ function RollPanel:Refresh()
           local winnerName = winCand.player
           local others = {}
           for _, c in ipairs(cands) do
-            if not RqLoot.Identity:IsSamePlayer(winnerName, c.player) then
+            if not AQLoot.Identity:IsSamePlayer(winnerName, c.player) then
               others[#others + 1] = string.format("%s %s (%s%s)",
                 DisplayName(c.player),
                 c.roll and tostring(c.roll) or "no roll",
@@ -2738,7 +2738,7 @@ function RollPanel:Refresh()
           local targetItem = rec.item
           local prevWinner = rec.winner
           undoBtn:SetScript("OnClick", function()
-            local session = RqLoot.master and RqLoot.master.ownSession
+            local session = AQLoot.master and AQLoot.master.ownSession
             if not session or not targetItem then return end
             session:ReopenItem(targetItem)
             self:OnItemReopened(targetItem, prevWinner)
@@ -2772,8 +2772,8 @@ function RollPanel:Refresh()
 end
 
 function RollPanel:Show()
-  if not RqLoot:CanAccessLootMaster() then
-    RqLoot:Info("Only the Raid Leader, Raid Assistants, or Master Looter can open /aqpanel.")
+  if not AQLoot:CanAccessLootMaster() then
+    AQLoot:Info("Only the Raid Leader, Raid Assistants, or Master Looter can open /aqpanel.")
     return
   end
   local f = self:CreateWindow()
@@ -2786,8 +2786,8 @@ function RollPanel:Hide()
 end
 
 function RollPanel:Toggle()
-  if not RqLoot:CanAccessLootMaster() then
-    RqLoot:Info("Only the Raid Leader, Raid Assistants, or Master Looter can open /aqpanel.")
+  if not AQLoot:CanAccessLootMaster() then
+    AQLoot:Info("Only the Raid Leader, Raid Assistants, or Master Looter can open /aqpanel.")
     return
   end
   if self.window and self.window:IsShown() then

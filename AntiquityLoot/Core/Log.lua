@@ -1,4 +1,4 @@
-local RqLoot = LibStub("AceAddon-3.0"):GetAddon("RqLoot")
+local AQLoot = LibStub("AceAddon-3.0"):GetAddon("AQLoot")
 
 -- Lua APIs
 local setmetatable, string, table = setmetatable, string, table
@@ -29,7 +29,7 @@ end
 -- DebugLog
 
 local DebugLog = Log:_Create()
-RqLoot.DebugLog = DebugLog
+AQLoot.DebugLog = DebugLog
 
 local DEBUG_LOG_MAX = 500
 
@@ -38,8 +38,8 @@ local DEBUG_LOG_MAX = 500
 -- that would blow through that cap in minutes. AntiquityLootDebugLogDB is declared
 -- in the .toc but deliberately never initialized anywhere except inside
 -- PersistLine below, which itself is only ever reached via DebugLog:Write --
--- and DebugLog:Write is only ever called from RqLoot:Log's existing
--- `if self:GetPref("DebugLog") then` gate (RqLoot.lua). So the file is
+-- and DebugLog:Write is only ever called from AQLoot:Log's existing
+-- `if self:GetPref("DebugLog") then` gate (AQLoot.lua). So the file is
 -- never generated at all unless the player has actually turned on
 -- Options > Developer > "Enable debug log" -- which is itself off by
 -- default (GetPref("DebugLog") with no default arg returns nil/false).
@@ -93,7 +93,7 @@ function DebugLog:Write(...)
 end
 
 function DebugLog:Dump()
-  local header = "AntiquityLoot "..RqLoot.version.."\n"
+  local header = "AntiquityLoot "..AQLoot.version.."\n"
   return header..table.concat(self.lines, "\n")
 end
 
@@ -107,7 +107,7 @@ end
 -- SessionLog
 
 local SessionLog = Log:_Create()
-RqLoot.SessionLog = SessionLog
+AQLoot.SessionLog = SessionLog
 
 function SessionLog:Create()
   return SessionLog:_Create({
@@ -129,7 +129,7 @@ function SessionLog:Write(item, bid)
     item.id or 0,
     item.name or "",
     item:GetWinner() or "",
-    RqLoot.Protocol:GetBidText(bid),
+    AQLoot.Protocol:GetBidText(bid),
   }
 
   table.insert(self.assignments, assignment)

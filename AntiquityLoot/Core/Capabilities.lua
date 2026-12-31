@@ -1,7 +1,7 @@
-local RqLoot = LibStub("AceAddon-3.0"):GetAddon("RqLoot")
+local AQLoot = LibStub("AceAddon-3.0"):GetAddon("AQLoot")
 
 local Capabilities = {}
-RqLoot.Capabilities = Capabilities
+AQLoot.Capabilities = Capabilities
 
 -- Lua APIs
 local pairs, type, wipe, time = pairs, type, wipe, time
@@ -42,8 +42,8 @@ function Capabilities:Reset()
 end
 
 function Capabilities:NotifyChanged()
-  if RqLoot.GUI and RqLoot.GUI.ScheduleVersionsRefresh then
-    RqLoot.GUI:ScheduleVersionsRefresh()
+  if AQLoot.GUI and AQLoot.GUI.ScheduleVersionsRefresh then
+    AQLoot.GUI:ScheduleVersionsRefresh()
   end
 end
 
@@ -57,8 +57,8 @@ end
 -- being removed from SESSION_START for the same reason.
 function Capabilities:GetBidSchemaFingerprint()
   local hash = 5381
-  for i = 1, #RqLoot.Protocol.BID_ORDER do
-    local tier = RqLoot.Protocol.BID_ORDER[i]
+  for i = 1, #AQLoot.Protocol.BID_ORDER do
+    local tier = AQLoot.Protocol.BID_ORDER[i]
     for c = 1, #tier do
       hash = (hash * 33 + tier:byte(c)) % 2147483647
     end
@@ -90,12 +90,12 @@ end
 function Capabilities:BuildHelloPayload()
   local enchanter, enchantingLevel = self:GetLocalEnchantingInfo()
   return {
-    version = RqLoot.version,
-    protocol = RqLoot.Protocol.VERSION,
-    capabilities = RqLoot.Protocol.CAPABILITIES,
+    version = AQLoot.version,
+    protocol = AQLoot.Protocol.VERSION,
+    capabilities = AQLoot.Protocol.CAPABILITIES,
     bidSchema = self:GetBidSchemaFingerprint(),
-    guid = RqLoot.Identity:GetLocalGuid(),
-    name = RqLoot.Identity:GetLocalFullName(),
+    guid = AQLoot.Identity:GetLocalGuid(),
+    name = AQLoot.Identity:GetLocalFullName(),
     enchanter = enchanter,
     enchantingLevel = enchantingLevel,
   }
@@ -103,16 +103,16 @@ end
 
 function Capabilities:RecordHello(sender, payload, silent)
   payload = payload or {}
-  local guid = payload.guid or RqLoot.Identity:GetGuid(sender)
+  local guid = payload.guid or AQLoot.Identity:GetGuid(sender)
   if not guid then return end
 
   roster[guid] = {
     guid = guid,
-    name = payload.name or RqLoot.Identity:GetFullName(sender) or sender,
+    name = payload.name or AQLoot.Identity:GetFullName(sender) or sender,
     version = payload.version,
     capabilities = payload.capabilities or {},
     bidSchema = payload.bidSchema,
-    protocol = payload.protocol or RqLoot.Protocol.VERSION,
+    protocol = payload.protocol or AQLoot.Protocol.VERSION,
     enchanter = payload.enchanter == true,
     enchantingLevel = tonumber(payload.enchantingLevel) or 0,
     lastSeen = GetServerTime(),
@@ -135,14 +135,14 @@ end
 -- more current, authoritative confirmation of "matches me right now" than
 -- whatever stale version a prior HELLO may have recorded.
 function Capabilities:RecordPresenceAck(sender)
-  local guid = RqLoot.Identity:GetGuid(sender)
+  local guid = AQLoot.Identity:GetGuid(sender)
   if not guid then return end
 
   local entry = roster[guid]
   if not entry then
     entry = {
       guid = guid,
-      name = RqLoot.Identity:GetFullName(sender) or sender,
+      name = AQLoot.Identity:GetFullName(sender) or sender,
       capabilities = {},
       enchanter = false,
       enchantingLevel = 0,
@@ -150,20 +150,20 @@ function Capabilities:RecordPresenceAck(sender)
     }
     roster[guid] = entry
   end
-  entry.version = RqLoot.version
-  entry.protocol = entry.protocol or RqLoot.Protocol.VERSION
+  entry.version = AQLoot.version
+  entry.protocol = entry.protocol or AQLoot.Protocol.VERSION
   entry.lastSeen = GetServerTime()
 
   self:NotifyChanged()
 end
 
 function Capabilities:ListEnchanters()
-  self:RecordHello(RqLoot.Identity:GetLocalFullName() or RqLoot.player, self:BuildHelloPayload(), true)
+  self:RecordHello(AQLoot.Identity:GetLocalFullName() or AQLoot.player, self:BuildHelloPayload(), true)
 
   local list = {}
   for _, entry in pairs(roster) do
     if entry.enchanter
-      and (RqLoot.Identity:IsInRoster(entry.guid) or RqLoot.Identity:IsInRoster(entry.name))
+      and (AQLoot.Identity:IsInRoster(entry.guid) or AQLoot.Identity:IsInRoster(entry.name))
     then
       list[#list + 1] = {
         guid = entry.guid,
@@ -180,10 +180,10 @@ function Capabilities:ListEnchanters()
 end
 
 function Capabilities:RecordLegacy(sender)
-  local guid = RqLoot.Identity:GetGuid(sender) or sender
+  local guid = AQLoot.Identity:GetGuid(sender) or sender
   local entry = roster[guid] or {
     guid = guid,
-    name = RqLoot.Identity:GetFullName(sender) or sender,
+    name = AQLoot.Identity:GetFullName(sender) or sender,
   }
   entry.legacy = true
   entry.lastSeen = GetServerTime()
@@ -193,10 +193,10 @@ function Capabilities:RecordLegacy(sender)
 end
 
 function Capabilities:GetEntry(player)
-  local guid = RqLoot.Identity:GetGuid(player)
+  local guid = AQLoot.Identity:GetGuid(player)
   if guid and roster[guid] then return roster[guid] end
   for _, entry in pairs(roster) do
-    if RqLoot.Identity:IsSamePlayer(entry.guid, player) or RqLoot.Identity:IsSamePlayer(entry.name, player) then
+    if AQLoot.Identity:IsSamePlayer(entry.guid, player) or AQLoot.Identity:IsSamePlayer(entry.name, player) then
       return entry
     end
   end
@@ -208,7 +208,7 @@ function Capabilities:Evaluate(entry)
   if entry.legacy then return STATUS.LEGACY end
 
   local caps = entry.capabilities or {}
-  if entry.protocol and entry.protocol ~= RqLoot.Protocol.VERSION then
+  if entry.protocol and entry.protocol ~= AQLoot.Protocol.VERSION then
     return STATUS.INCOMPATIBLE
   end
   if caps.sessions == false or caps.revisions == false or caps.semanticBids == false then
@@ -220,7 +220,7 @@ function Capabilities:Evaluate(entry)
     return STATUS.INCOMPATIBLE
   end
 
-  if entry.version and RqLoot.CompareVersion and RqLoot:CompareVersion(entry.version) ~= 0 then
+  if entry.version and AQLoot.CompareVersion and AQLoot:CompareVersion(entry.version) ~= 0 then
     return STATUS.SOFT
   end
 
@@ -249,16 +249,16 @@ end
 
 -- Merge the current group roster with HELLO reports so missing players are visible.
 function Capabilities:BuildRaidReport()
-  RqLoot.Identity:RefreshRoster()
+  AQLoot.Identity:RefreshRoster()
   self:PruneMissing()
 
   -- Always include yourself with the local build.
-  self:RecordHello(RqLoot.Identity:GetLocalFullName() or RqLoot.player, self:BuildHelloPayload(), true)
+  self:RecordHello(AQLoot.Identity:GetLocalFullName() or AQLoot.player, self:BuildHelloPayload(), true)
 
   local report = {}
   local seen = {}
 
-  RqLoot.Identity:ForEachRoster(function(guid, entry)
+  AQLoot.Identity:ForEachRoster(function(guid, entry)
     seen[guid] = true
     local cap = roster[guid] or self:GetEntry(entry.fullName or entry.shortName)
     if cap and cap.guid then
@@ -341,7 +341,7 @@ function Capabilities:BuildRaidReport()
 end
 
 -- One-way announcement only -- no request/reply round trip. Fired once per
--- join (RqLoot:GROUP_JOINED) and again if SKILL_LINES_CHANGED catches a
+-- join (AQLoot:GROUP_JOINED) and again if SKILL_LINES_CHANGED catches a
 -- late-loading Enchanting skill within the short window right after (see
 -- IsProbeActive/MarkProbeWindow below). A peer only ever learns about
 -- players who announce (on their own join, or a correction shortly after)
@@ -356,13 +356,13 @@ end
 -- the right call.
 function Capabilities:AnnounceSelf()
   if not IsInGroup() then return end
-  self:RecordHello(RqLoot.Identity:GetLocalFullName() or RqLoot.player, self:BuildHelloPayload(), true)
+  self:RecordHello(AQLoot.Identity:GetLocalFullName() or AQLoot.player, self:BuildHelloPayload(), true)
   local channel, target = "RAID", nil
-  if RqLoot.GetGroupChannel then
-    channel, target = RqLoot:GetGroupChannel()
+  if AQLoot.GetGroupChannel then
+    channel, target = AQLoot:GetGroupChannel()
   end
-  RqLoot:SendProtocol(
-    RqLoot.Protocol.COMMAND.HELLO,
+  AQLoot:SendProtocol(
+    AQLoot.Protocol.COMMAND.HELLO,
     nil,
     0,
     nil,
@@ -392,32 +392,32 @@ end
 -- on-demand -- it is not tied to group join or any polling.
 function Capabilities:CheckRaidVersions()
   if not IsInGroup() then return end
-  if not RqLoot.BroadcastProtocolImmediate then return end
-  RqLoot:BroadcastProtocolImmediate(
-    RqLoot.Protocol.COMMAND.VERSION_CHECK,
+  if not AQLoot.BroadcastProtocolImmediate then return end
+  AQLoot:BroadcastProtocolImmediate(
+    AQLoot.Protocol.COMMAND.VERSION_CHECK,
     nil,
     0,
     nil,
-    { version = RqLoot.version }
+    { version = AQLoot.version }
   )
 end
 
 function Capabilities:ShowRoster()
   self:CheckRaidVersions()
-  RqLoot.GUI:ShowVersionsWindow()
+  AQLoot.GUI:ShowVersionsWindow()
 end
 
 function Capabilities:PrintRoster()
   local report = self:BuildRaidReport()
   if #report == 0 then
-    RqLoot:Info("Not in a group. Join a raid/party to see addon versions.")
+    AQLoot:Info("Not in a group. Join a raid/party to see addon versions.")
     return
   end
 
-  RqLoot:Info("Raid capability status:")
+  AQLoot:Info("Raid capability status:")
   for i = 1, #report do
     local row = report[i]
-    RqLoot:Info(string.format(
+    AQLoot:Info(string.format(
       "  %s  %s  %s",
       row.name or "?",
       row.version or "-",
@@ -429,14 +429,14 @@ end
 function Capabilities:PruneMissing()
   -- Roster APIs are briefly incomplete while zoning. Never prune good HELLO
   -- records against a partial roster.
-  if RqLoot.Identity.IsRosterComplete and not RqLoot.Identity:IsRosterComplete() then
+  if AQLoot.Identity.IsRosterComplete and not AQLoot.Identity:IsRosterComplete() then
     return
   end
 
-  local localGuid = RqLoot.Identity:GetLocalGuid()
+  local localGuid = AQLoot.Identity:GetLocalGuid()
   for guid, entry in pairs(roster) do
-    local presentByGuid = RqLoot.Identity:IsInRoster(guid)
-    local presentByName = entry.name and RqLoot.Identity:IsInRoster(entry.name)
+    local presentByGuid = AQLoot.Identity:IsInRoster(guid)
+    local presentByName = entry.name and AQLoot.Identity:IsInRoster(entry.name)
     if guid ~= localGuid and not presentByGuid and not presentByName then
       roster[guid] = nil
     end

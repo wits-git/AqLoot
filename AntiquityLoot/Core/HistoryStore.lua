@@ -1,7 +1,7 @@
--- Deliberately NOT LibStub("AceAddon-3.0"):GetAddon("RqLoot") here -- LibStub
+-- Deliberately NOT LibStub("AceAddon-3.0"):GetAddon("AQLoot") here -- LibStub
 -- keeps only ONE shared instance per library name (highest version wins,
 -- across every addon that embeds it), and this addon has no guarantee that
--- instance is the exact one the main RqLoot addon registered itself against
+-- instance is the exact one the main AQLoot addon registered itself against
 -- (see AntiquityLoot_AutobidData/AutobidData.lua's identical comment). A plain
 -- global sidesteps this entirely -- Core/History.lua's bridge picks this up
 -- directly, no addon-registry lookup involved.
@@ -81,7 +81,7 @@ end
 
 -- `row` is an already-flattened plain table of primitives (t, i, w, c, d,
 -- s -- see Core/History.lua's RecordAward for what each holds and why the
--- keys are this short) -- all RqLoot-object extraction (reading item.link,
+-- keys are this short) -- all AQLoot-object extraction (reading item.link,
 -- resolving classId, deriving the session key) happens in Core/History.lua's
 -- bridge before this is called, so this file stays testable with zero
 -- Core/*.lua dependencies (see tests/history_persist_smoke.py).
@@ -110,14 +110,14 @@ function History:RecordAward(row)
     -- just has z == nil, same as a non-raid award; no schema bump needed.
     z = row.z,
     -- Manually logged via the history window's Add Entry dialog (see
-    -- Core/History.lua's RecordManualAward) rather than a real RqLoot
+    -- Core/History.lua's RecordManualAward) rather than a real AQLoot
     -- award -- no session, no zone, so it deliberately bypasses the
     -- raid-only display filter entirely (GUI.lua) instead of needing a
     -- fake z. mb (who added it) is only meaningful when m is true.
     -- Purely additive, same as z.
     m = row.m,
     mb = row.mb,
-    -- The item's slot number within its RqLoot session (the session-local
+    -- The item's slot number within its AQLoot session (the session-local
     -- itemId). s + k identifies one physical drop, even two identical
     -- tokens -- lets a reassignment/reopen update this row in place
     -- (FindAward/UpdateAward/ClearAward) instead of appending another.
