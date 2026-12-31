@@ -705,7 +705,7 @@ function RollPanel:StartPublicRoll(item, mode, targets, label)
   if not session or not item or not targets or #targets == 0 then return end
 
   if self.activePublicRoll and self.activePublicRoll.itemId ~= item.itemId then
-    RqLoot:Info("Another public roll is currently active — wait for it to finish or cancel it first.")
+    RqLoot:Info("Another public roll is active for " .. tostring(self.activePublicRoll.itemLink or "another item") .. " — cancel it first or clear the session.")
     return
   end
 
@@ -1731,7 +1731,7 @@ function RollPanel:CreateWindow()
 
   local T = RqLoot.Theme
   local f = CreateFrame("Frame", "RqLootRollPanel", UIParent, "BackdropTemplate")
-  f:SetSize(1020, 640)
+  f:SetSize(1080, 640)
   f:SetPoint("CENTER")
   f:SetFrameStrata("HIGH")
   f:SetMovable(true)
@@ -1825,8 +1825,23 @@ function RollPanel:CreateWindow()
   end, function() GameTooltip:Hide() end)
   f.sendBidsBtn = sendBidsBtn
 
+  local forceOpenBtn = T:CreateFlatButton(f, "Force Open", 86, 24)
+  forceOpenBtn:SetPoint("LEFT", sendBidsBtn, "RIGHT", 6, 0)
+  forceOpenBtn:SetScript("OnClick", function()
+    if RqLoot.master and RqLoot.master.ForceReopenClientForCurrentSession then
+      RqLoot.master:ForceReopenClientForCurrentSession()
+    end
+  end)
+  forceOpenBtn:SetTooltipHandlers(function(button)
+    GameTooltip:SetOwner(button, "ANCHOR_TOP")
+    GameTooltip:SetText("Force Open", 1, 0.82, 0)
+    GameTooltip:AddLine("Re-opens the bidding window (/aql) for all raiders in your group, even if they closed it.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end, function() GameTooltip:Hide() end)
+  f.forceOpenBtn = forceOpenBtn
+
   local importBtn = T:CreateFlatButton(f, "Import TMB", 92, 24)
-  importBtn:SetPoint("LEFT", sendBidsBtn, "RIGHT", 6, 0)
+  importBtn:SetPoint("LEFT", forceOpenBtn, "RIGHT", 6, 0)
   importBtn:SetScript("OnClick", function()
     local imp = self:CreateImportWindow()
     imp:Show()
@@ -2352,6 +2367,7 @@ function RollPanel:Refresh()
         textColor = T.COLORS.unique,
       })
       awardBtn:SetPoint("TOPRIGHT", -10, -8)
+      awardBtn:SetFrameLevel(row:GetFrameLevel() + 5)
       awardBtn:SetScript("OnClick", function(button)
         if item:GetWinner() then return end
         local manualPick = self.selectedWinners[item.itemId]
@@ -2401,6 +2417,7 @@ function RollPanel:Refresh()
         textColor = s2Rolled and { 1.0, 0.55, 0.55, 1.0 } or T.COLORS.tied,
       })
       rerollBtn:SetPoint("RIGHT", awardBtn, "LEFT", -6, 0)
+      rerollBtn:SetFrameLevel(row:GetFrameLevel() + 5)
       rerollBtn:SetScript("OnClick", function()
         if self.activePublicRoll and self.activePublicRoll.itemId == item.itemId then
           self:CancelActivePublicRoll()
@@ -2539,6 +2556,7 @@ function RollPanel:Refresh()
           textColor = T.COLORS.unique,
         })
         awardBtn:SetPoint("TOPRIGHT", -10, -8)
+        awardBtn:SetFrameLevel(row:GetFrameLevel() + 5)
         awardBtn:SetScript("OnClick", function(button)
           if item:GetWinner() then return end
           local topSort = cands[1] and cands[1].sort
@@ -2623,6 +2641,7 @@ function RollPanel:Refresh()
               textColor = s3Rolled and { 1.0, 0.55, 0.55, 1.0 } or T.COLORS.tied,
             })
             rerollBtn:SetPoint("RIGHT", awardBtn, "LEFT", -6, 0)
+            rerollBtn:SetFrameLevel(row:GetFrameLevel() + 5)
             rerollBtn:SetScript("OnClick", function()
               if self.activePublicRoll and self.activePublicRoll.itemId == item.itemId then
                 self:CancelActivePublicRoll()
@@ -2705,8 +2724,42 @@ function RollPanel:Refresh()
           itemText:SetText(rec.itemName or "Item")
         end
 
+        local rightAnchor = row
+        local rightOffset = -12
+        if rec.item then
+          local undoBtn = T:CreateFlatButton(row, "Undo Award", 84, 22, {
+            bg = { 0.19, 0.10, 0.08, 0.95 },
+            bgHover = { 0.28, 0.14, 0.10, 0.98 },
+            border = { 0.72, 0.36, 0.22, 0.80 },
+            textColor = T.COLORS.danger,
+          })
+          undoBtn:SetPoint("RIGHT", row, "RIGHT", -10, 0)
+          undoBtn:SetFrameLevel(row:GetFrameLevel() + 5)
+          local targetItem = rec.item
+          local prevWinner = rec.winner
+          undoBtn:SetScript("OnClick", function()
+            local session = RqLoot.master and RqLoot.master.ownSession
+            if not session or not targetItem then return end
+            session:ReopenItem(targetItem)
+            self:OnItemReopened(targetItem, prevWinner)
+            self:ScheduleRefresh()
+          end)
+          undoBtn:SetTooltipHandlers(function(button)
+            GameTooltip:SetOwner(button, "ANCHOR_TOP")
+            GameTooltip:SetText("Undo Award", 1, 0.82, 0)
+            GameTooltip:AddLine("Reopens this item and removes its Loot Log entry so you can pick a different winner.", 1, 1, 1, true)
+            GameTooltip:Show()
+          end, function() GameTooltip:Hide() end)
+          rightAnchor = undoBtn
+          rightOffset = -10
+        end
+
         local winText = T:CreateFontString(row, 11, T.COLORS.textMuted, "", "RIGHT")
-        winText:SetPoint("RIGHT", -12, 0)
+        if rightAnchor == row then
+          winText:SetPoint("RIGHT", row, "RIGHT", rightOffset, 0)
+        else
+          winText:SetPoint("RIGHT", rightAnchor, "LEFT", rightOffset, 0)
+        end
         local tagSuffix = (rec.tag and rec.tag ~= "") and ("  |cff88929e(" .. rec.tag .. ")|r") or ""
         winText:SetText("Awarded to " .. ClassColoredName(rec.winner) .. tagSuffix)
 

@@ -915,8 +915,10 @@ function Session:RemoveItemsWithoutLocation()
   local removals = {}
 
   for _, item in pairs(self.items) do
-    if item then item:UpdateLocation() end
-    if not item or not item.location then
+    if item and not item.isManual and item.guid then
+      item:UpdateLocation()
+    end
+    if not item or (not item.location and not item.isManual and item.guid) then
       table.insert(removals, item)
     end
   end

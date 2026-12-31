@@ -233,7 +233,8 @@ function RqLoot:OnInitialize()
   self.client = RqLoot.Client:Create()
   self.master = RqLoot.Master:Create()
   self.client:BindOwnedSession(self.master.ownSession)
-  self.tradeTimers = RqLoot.TradeTimers:Create()
+  -- Trade timers floating window disabled.
+  self.tradeTimers = nil
   self.tradeQueue = RqLoot.TradeQueue:Create()
   self.lootRoll = RqLoot.LootRoll:Create()
   self.rollPanel = RqLoot.RollPanel:Create()
@@ -508,7 +509,45 @@ end
 function RqLoot:ProcessCommand(cmd, ...)
   local arg = select(1, ...)
 
-  if arg == "opt" then
+  if type(arg) == "string" and (arg == "add" or arg:lower():match("^add%s+")) then
+    if not self:CanAccessLootMaster() then
+      self:Info("Only the Loot Master, Raid Leader, or Assistants can add items.")
+      return
+    end
+    local rest = arg:match("^%a+%s+(.+)$")
+    local link = rest and rest:match("(|c%x+|Hitem:[^|]+|h%[[^%]]+%]|h|r)")
+    if not link and rest then
+      link = rest:match("(|Hitem:[^|]+|h%[[^%]]+%]|h)")
+    end
+    local item
+    if link then
+      item = RqLoot.Item:CreateForLink(link)
+    elseif rest then
+      local numId = tonumber(rest:match("(%d+)"))
+      if numId and numId > 0 then
+        item = RqLoot.Item:CreateForId(numId)
+      end
+    end
+    if not item then
+      self:Info("Usage: /aql add [Item Link]  or  /aql add <itemID>")
+      return
+    end
+    item.isManual = true
+    local session = self.master and self.master.ownSession
+    if not session then
+      self:Info("No active session available to add items to.")
+      return
+    end
+    if session:AddItem(item, nil, true) then
+      self:Info("Added", item.link or item.name or ("item:" .. tostring(item.id)), "to the loot session.")
+      if self.rollPanel then
+        self.rollPanel:ScheduleRefresh()
+      end
+    else
+      self:Info("Could not add item to the loot session.")
+    end
+    return
+  elseif arg == "opt" then
     local categoryID = self.optionsCategoryID or AddonName
     Settings.OpenToCategory(categoryID)
   elseif arg == "dlog" then
@@ -545,7 +584,7 @@ function RqLoot:ProcessCommand(cmd, ...)
     -- UI toggles are safe during the post-login addon-message delay
     self.client:Toggle()
   elseif cmd == "rqlm" then
-    self.master:Toggle()
+    self:Info("The Master Console has been replaced by /aqpanel.")
   elseif cmd == "rqlh" then
     RqLoot.GUI:ToggleHistoryWindow()
   elseif self.initializing then
@@ -889,6 +928,42 @@ function RqLoot:SetHideSelectedPref(hidden)
   AntiquityLootCharDB.hideSelected = hidden and true or false
 end
 
+function RqLoot:GetHideListItemsPref()
+  if type(AntiquityLootCharDB) ~= "table" then AntiquityLootCharDB = { schemaVersion = 1 } end
+  return AntiquityLootCharDB.hideListItems == true
+end
+
+function RqLoot:SetHideListItemsPref(hidden)
+  if type(AntiquityLootCharDB) ~= "table" then AntiquityLootCharDB = { schemaVersion = 1 } end
+  AntiquityLootCharDB.hideListItems = hidden and true or false
+end
+
+function RqLoot:GetClientScalePref()
+  if type(AntiquityLootCharDB) ~= "table" then AntiquityLootCharDB = { schemaVersion = 1 } end
+  local v = tonumber(AntiquityLootCharDB.clientScale)
+  if not v then return 1.0 end
+  return math.max(0.7, math.min(1.5, v))
+end
+
+function RqLoot:SetClientScalePref(scale)
+  if type(AntiquityLootCharDB) ~= "table" then AntiquityLootCharDB = { schemaVersion = 1 } end
+  local v = tonumber(scale) or 1.0
+  AntiquityLootCharDB.clientScale = math.max(0.7, math.min(1.5, v))
+end
+
+function RqLoot:GetClientTextSizePref()
+  if type(AntiquityLootCharDB) ~= "table" then AntiquityLootCharDB = { schemaVersion = 1 } end
+  local v = tonumber(AntiquityLootCharDB.clientTextSize)
+  if not v then return 12 end
+  return math.max(9, math.min(18, math.floor(v + 0.5)))
+end
+
+function RqLoot:SetClientTextSizePref(size)
+  if type(AntiquityLootCharDB) ~= "table" then AntiquityLootCharDB = { schemaVersion = 1 } end
+  local v = math.floor((tonumber(size) or 12) + 0.5)
+  AntiquityLootCharDB.clientTextSize = math.max(9, math.min(18, v))
+end
+
 -- Talent-tree ranking by points spent in the active talent build, used to
 -- derive the dynamic Offspec A/B tier buttons (Client.lua) -- the 2nd/3rd-
 -- ranked trees are the player's off-spec candidates. The trait tree read is synchronous/in-memory, so this
@@ -1019,11 +1094,7 @@ end
 -- on the loot-method change itself, so it won't fight a player who turns
 -- the timers back off while they remain master looter.
 function RqLoot:PARTY_LOOT_METHOD_CHANGED()
-  if IsMasterLooterPlayer() then
-    if self.tradeTimers then
-      self.tradeTimers:Open()
-    end
-  end
+  -- Trade timers auto-open disabled.
 end
 
 function RqLoot:AddMessageSystem(target)

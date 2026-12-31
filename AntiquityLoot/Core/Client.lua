@@ -60,12 +60,11 @@ local BID_BATCH_CEILING = 2.5
 -- match the tier buttons) -- that's +14 each added straight to the row's
 -- fixed footprint, so the floor has to grow by the same amount or the
 -- widened icons clip/bleed past the window's minimum width.
-local CLIENT_WINDOW_MIN_WIDTH = 520
+local CLIENT_WINDOW_MIN_WIDTH = 670
 -- Caps how wide the window can be dragged, to roughly where the name column
 -- (ItemRow.lua's NAME_MIN_WIDTH..NAME_MAX_WIDTH) maxes out, so widening past
 -- that doesn't just add pointless trailing blank space after the buttons.
--- +28 (was 695), same Pass/Note width increase, to keep the same MIN..MAX span.
-local CLIENT_WINDOW_MAX_WIDTH = 723
+local CLIENT_WINDOW_MAX_WIDTH = 840
 
 -- CLIENT_WINDOW_MIN_WIDTH is in outer-window space (what SetMinResize/SetWidth
 -- take), but ItemRow.lua's LayoutRightControls compares minContainerWidth
@@ -223,6 +222,22 @@ function Client:Create()
   }
   setmetatable(client, Client)
   client.selectedFilter = RqLoot.Filter:CreateForSelected(client)
+  client.listItemFilter = {
+    Evaluate = function(_, item)
+      if not item then return false end
+      local winner = item.GetWinner and item:GetWinner() or nil
+      if winner then return true end
+      local session = client.activeSession
+      if not session then return true end
+      local listedInfo = nil
+      if session:IsLocallyOwned() and RqLoot.rollPanel and RqLoot.rollPanel.GetListedItemStatus then
+        listedInfo = RqLoot.rollPanel:GetListedItemStatus(session, item)
+      elseif client.listedItemStatus and client.listedItemStatus[session.sessionId] then
+        listedInfo = client.listedItemStatus[session.sessionId][item.itemId]
+      end
+      return listedInfo == nil
+    end,
+  }
 
   -- Protocol v2 lifecycle
   local P = RqLoot.Protocol.COMMAND
@@ -562,13 +577,16 @@ function Client:CreateWindow()
   -- horizontally.
   local window = RqLoot.GUI:CreateWindow("RqLootClient", "AntiquityLoot Session Client", {
     minWidth = CLIENT_WINDOW_MIN_WIDTH, maxWidth = CLIENT_WINDOW_MAX_WIDTH,
+    defaultWidth = 690,
     minHeight = 180, defaultHeight = 280,
     -- Match Master's window skin (Master.lua) -- previously omitted here,
     -- so this fell through to CreateWindow's other branch (Blizzard's stock
     -- tooltip-background/dialog-box-border skin) instead.
     rclcSkin = true,
   })
-  window.content.yOffset = -25
+  window.content.yOffset = -52
+  local savedScale = RqLoot:GetClientScalePref()
+  window.frame:SetScale(savedScale)
 
   -- GUI:CreateWindow's own "OnClose" only clears the item table -- the
   -- window's native X button (Button_OnClick, AceGUIContainer-Frame.lua)
@@ -634,6 +652,72 @@ function Client:CreateWindow()
     self.filter:AddFilter(self.selectedFilter)
     hideSelectedButton:SetText("Unhide Selected")
   end
+
+  local listFilterButton = RqLoot.GUI:CreateSkinnableButton(window.frame)
+  listFilterButton:SetNormalFontObject("GameFontNormalSmall2")
+  listFilterButton:SetHighlightFontObject("GameFontHighlightSmall2")
+  listFilterButton:SetPoint("RIGHT", hideSelectedButton, "LEFT", -8, 0)
+  listFilterButton:SetSize(112, 22)
+  listFilterButton:SetText("Hide List Items")
+  listFilterButton:SetScript("OnClick", function() self:ToggleListItemFilter(true) end)
+  listFilterButton:SetScript("OnEnter", function(button)
+    GameTooltip:SetOwner(button, "ANCHOR_TOP")
+    GameTooltip:SetText("Hide List Items", 1, 0.82, 0)
+    GameTooltip:AddLine("Toggle whether to hide or show ranked-list items that don't require your vote.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  listFilterButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  window.listFilterButton = listFilterButton
+  if RqLoot:GetHideListItemsPref() then
+    self.filter:AddFilter(self.listItemFilter)
+    listFilterButton:SetText("Show List Items")
+  end
+
+  -- Row 2 of Session Client header: Scale and Text Size sliders
+  local scaleLabel = window.frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  scaleLabel:SetPoint("TOPLEFT", 20, -45)
+  scaleLabel:SetText(string.format("Scale: %d%%", math.floor(savedScale * 100 + 0.5)))
+
+  local scaleSlider = CreateFrame("Slider", "RqLootClientScaleSlider", window.frame, "OptionsSliderTemplate")
+  scaleSlider:SetPoint("LEFT", scaleLabel, "RIGHT", 10, 0)
+  scaleSlider:SetSize(120, 14)
+  scaleSlider:SetMinMaxValues(0.7, 1.5)
+  scaleSlider:SetValueStep(0.05)
+  scaleSlider:SetObeyStepOnDrag(true)
+  scaleSlider:SetValue(savedScale)
+  if scaleSlider.Low then scaleSlider.Low:SetText("") end
+  if scaleSlider.High then scaleSlider.High:SetText("") end
+  if scaleSlider.Text then scaleSlider.Text:SetText("") end
+  scaleSlider:SetScript("OnValueChanged", function(_, value)
+    value = math.floor(value * 20 + 0.5) / 20
+    window.frame:SetScale(value)
+    scaleLabel:SetText(string.format("Scale: %d%%", math.floor(value * 100 + 0.5)))
+    RqLoot:SetClientScalePref(value)
+  end)
+  window.scaleSlider = scaleSlider
+
+  local savedTextSize = RqLoot:GetClientTextSizePref()
+  local textSizeLabel = window.frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  textSizeLabel:SetPoint("LEFT", scaleSlider, "RIGHT", 22, 0)
+  textSizeLabel:SetText(string.format("Text Size: %d", savedTextSize))
+
+  local textSizeSlider = CreateFrame("Slider", "RqLootClientTextSizeSlider", window.frame, "OptionsSliderTemplate")
+  textSizeSlider:SetPoint("LEFT", textSizeLabel, "RIGHT", 10, 0)
+  textSizeSlider:SetSize(120, 14)
+  textSizeSlider:SetMinMaxValues(9, 18)
+  textSizeSlider:SetValueStep(1)
+  textSizeSlider:SetObeyStepOnDrag(true)
+  textSizeSlider:SetValue(savedTextSize)
+  if textSizeSlider.Low then textSizeSlider.Low:SetText("") end
+  if textSizeSlider.High then textSizeSlider.High:SetText("") end
+  if textSizeSlider.Text then textSizeSlider.Text:SetText("") end
+  textSizeSlider:SetScript("OnValueChanged", function(_, value)
+    value = math.floor(value + 0.5)
+    textSizeLabel:SetText(string.format("Text Size: %d", value))
+    RqLoot:SetClientTextSizePref(value)
+    self:ReloadTable()
+  end)
+  window.textSizeSlider = textSizeSlider
 
   local sessionDropdown = AceGUI:Create("Dropdown")
   window:AddChild(sessionDropdown)
@@ -1123,6 +1207,7 @@ function Client:ConfigureItemRow(row, item)
   -- before reading GetNameCharBudget() below.
   row:SetTierButtonsVisible(true)
   row:SetDropdownVisible(false)
+  if row.SetTextSize then row:SetTextSize(RqLoot:GetClientTextSizePref()) end
 
   row.linkText:SetText(FormatTruncatedItemName(item, row:GetNameCharBudget()))
   -- Keeps the truncation in sync as the window is live-resized (not just on
@@ -1475,6 +1560,27 @@ function Client:ToggleSelectedFilter(reload)
     RqLoot:SetHideSelectedPref(true)
     if self.window and self.window.hideSelectedButton then
       self.window.hideSelectedButton:SetText("Unhide Selected")
+    end
+  end
+
+  if reload then
+    self:ReloadTable()
+    self:UpdateSessionInfo()
+  end
+end
+
+function Client:ToggleListItemFilter(reload)
+  if self.filter:ContainsFilter(self.listItemFilter) then
+    self.filter:RemoveFilter(self.listItemFilter)
+    RqLoot:SetHideListItemsPref(false)
+    if self.window and self.window.listFilterButton then
+      self.window.listFilterButton:SetText("Hide List Items")
+    end
+  else
+    self.filter:AddFilter(self.listItemFilter)
+    RqLoot:SetHideListItemsPref(true)
+    if self.window and self.window.listFilterButton then
+      self.window.listFilterButton:SetText("Show List Items")
     end
   end
 

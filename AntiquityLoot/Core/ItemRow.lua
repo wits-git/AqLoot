@@ -181,6 +181,34 @@ local methods = {
     GameTooltip:Hide()
   end,
 
+  ["SetTextSize"] = function(self, size)
+    size = math.max(9, math.min(18, math.floor((tonumber(size) or 12) + 0.5)))
+    local smallSize = math.max(8, size - 2)
+    if self.linkText and self.linkText.GetFont then
+      local p, _, fl = self.linkText:GetFont()
+      if p then self.linkText:SetFont(p, size, fl) end
+    end
+    if self.bidText and self.bidText.GetFont then
+      local p, _, fl = self.bidText:GetFont()
+      if p then self.bidText:SetFont(p, smallSize, fl) end
+    end
+    if self.ilvlText and self.ilvlText.GetFont then
+      local p, _, fl = self.ilvlText:GetFont()
+      if p then self.ilvlText:SetFont(p, math.max(8, smallSize - 1), fl) end
+    end
+    if self.passLabel and self.passLabel.GetFont then
+      local p, _, fl = self.passLabel:GetFont()
+      if p then self.passLabel:SetFont(p, smallSize, fl) end
+    end
+    for i = 1, #(self.tierButtons or {}) do
+      local lbl = self.tierButtons[i] and self.tierButtons[i].label
+      if lbl and lbl.GetFont then
+        local p, _, fl = lbl:GetFont()
+        if p then lbl:SetFont(p, smallSize, fl) end
+      end
+    end
+  end,
+
   ["SetTierButtonsEnabled"] = function(self, enabled)
     for i = 1, #self.tierButtons do
       local btn = self.tierButtons[i]
@@ -336,13 +364,9 @@ local methods = {
       self.passButton:SetPoint("RIGHT", right, 0)
       right = right - PASS_BUTTON_WIDTH - 2
 
-      self.noteButton:ClearAllPoints()
-      self.noteButton:SetPoint("RIGHT", self.passButton, "LEFT", -4, 0)
-
-      self.noteEditbox:ClearAllPoints()
-      self.noteEditbox:SetPoint("RIGHT", self.noteButton, "LEFT", -6, 0)
-
-      anchor, anchorPoint, offsetX, offsetY = self.noteButton, "LEFT", -14, 0
+      self.noteButton:Hide()
+      self.noteEditbox:Hide()
+      anchor, anchorPoint, offsetX, offsetY = self.passButton, "LEFT", -10, 0
     else
       anchor, anchorPoint, offsetX, offsetY = self.actionsCluster, "RIGHT", right - 4, 0
     end
@@ -371,7 +395,7 @@ local methods = {
 
   ["SetClientActionsVisible"] = function(self, visible)
     self.clientActionsVisible = visible and true or false
-    self.noteButton:SetShown(self.clientActionsVisible)
+    self.noteButton:Hide()
     self.passButton:SetShown(self.clientActionsVisible)
     if not self.clientActionsVisible then
       self.noteEditbox:Hide()
@@ -639,6 +663,7 @@ local function Constructor()
     noteButton = noteButton,
     noteEditbox = noteEditbox,
     passButton = passButton,
+    passLabel = passLabel,
     clientActionsVisible = false,
     type = Type,
   }

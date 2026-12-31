@@ -870,8 +870,15 @@ function Master:IsViewingRemote()
 end
 
 function Master:Show()
+  RqLoot:Info("The Master Console has been replaced by /aqpanel.")
+  if RqLoot.rollPanel and RqLoot.rollPanel.Show then
+    RqLoot.rollPanel:Show()
+  end
+  return
+end
+
+function Master:_LegacyShowDisabled()
   if not RqLoot:CanAccessLootMaster() then
-    RqLoot:Info("Only the Raid Leader, Raid Assistants, or Master Looter can open /aqlm.")
     return
   end
   -- Keep remote view sticky; user switches sessions via the dropdown.
@@ -893,14 +900,9 @@ function Master:Show()
 end
 
 function Master:Toggle()
-  if not RqLoot:CanAccessLootMaster() then
-    RqLoot:Info("Only the Raid Leader, Raid Assistants, or Master Looter can open /aqlm.")
-    return
-  end
-  if self.window and self.window:IsShown() then
-    self:Hide()
-  else
-    self:Show()
+  RqLoot:Info("The Master Console has been replaced by /aqpanel.")
+  if RqLoot.rollPanel and RqLoot.rollPanel.Toggle then
+    RqLoot.rollPanel:Toggle()
   end
 end
 
@@ -2183,6 +2185,10 @@ function Master:UpdateCounterspellButton()
 end
 
 function Master:ActivateCounterspell()
+  return
+end
+
+function Master:_LegacyActivateCounterspellDisabled()
   if self.counterspellActive then return end
   self.counterspellActive = true
 
@@ -2252,11 +2258,7 @@ function Master:RestoreCounterspell()
 end
 
 function Master:ToggleCounterspell()
-  if self:IsCounterspellActive() then
-    self:RestoreCounterspell()
-  else
-    self:ActivateCounterspell()
-  end
+  -- Counterspell removed.
 end
 
 function Master:ToggleClientForCurrentSession()
@@ -2999,6 +3001,10 @@ function Master:UpdateRetryOfflineButton()
 end
 
 function Master:ResendSessionToOfflinePlayers()
+  return
+end
+
+function Master:_LegacyResendSessionToOfflinePlayersDisabled()
   local session = self.ownSession
   if not session or not session.published then
     RqLoot:Info("No published session to resend.")

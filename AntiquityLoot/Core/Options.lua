@@ -33,7 +33,7 @@ local QUALITY_LABEL_LEGENDARY = "|cffff8000Legendary|r"
 
 function RqLoot:RegisterOptionsTable()
   local options = {
-    name = string.format("%s  |cff8b95a5v%s|r", AddonName, self.version or "?"),
+    name = string.format("AQLoot  |cff8b95a5v%s|r", self.version or "?"),
     type = "group",
     childGroups = "tab",
     args = {
@@ -498,11 +498,10 @@ function RqLoot:RegisterOptionsTable()
 
   AceConfig:RegisterOptionsTable(AddonName, options)
   -- Root + child panels so Classic's options UI gets a clear sidebar, not one endless page.
-  local _, categoryID = AceConfigDialog:AddToBlizOptions(AddonName, AddonName, nil, "general")
+  local _, categoryID = AceConfigDialog:AddToBlizOptions(AddonName, "AQLoot", nil, "general")
   AceConfigDialog:AddToBlizOptions(AddonName, "Loot Master", AddonName, "lootMaster")
   AceConfigDialog:AddToBlizOptions(AddonName, "Client", AddonName, "client")
   AceConfigDialog:AddToBlizOptions(AddonName, "Loot Rolls", AddonName, "lootRolls")
-  AceConfigDialog:AddToBlizOptions(AddonName, "Trade Timers", AddonName, "tradeTimers")
   AceConfigDialog:AddToBlizOptions(AddonName, "History", AddonName, "history")
   AceConfigDialog:AddToBlizOptions(AddonName, "Developer", AddonName, "developer")
   self.optionsCategoryID = categoryID
